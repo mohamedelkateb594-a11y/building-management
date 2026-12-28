@@ -1,0 +1,77 @@
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, beforeEach, test } from 'vitest';
+import { assertFails, assertSucceeds, initializeTestEnvironment, RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { getBytes, ref, uploadString } from 'firebase/storage';
+
+let env: RulesTestEnvironment;
+const db = (uid: string) => env.authenticatedContext(uid).firestore() as any;
+const st = (uid: string) => env.authenticatedContext(uid).storage() as any;
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-bm',
+    firestore: { rules: readFileSync('firestore.rules', 'utf8') },
+    storage: { rules: readFileSync('storage.rules', 'utf8') },
+  });
+});
+afterAll(() => env.cleanup());
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (c) => {
+    const d = c.firestore() as any;
+    await setDoc(doc(d, 'users/admin'), { name: 'A', role: 'admin', apartmentId: null });
+    for (const n of ['1', '2']) {
+      await setDoc(doc(d, `users/o${n}`), { name: n, role: 'owner', apartmentId: `a${n}` });
+      await setDoc(doc(d, `apartments/a${n}`), { floorId: 'f1', number: n, ownerUid: `o${n}` });
+      await setDoc(doc(d, `payments/p${n}`), { apartmentId: `a${n}`, amount: 100 });
+      await uploadString(ref(c.storage() as any, `apartments/a${n}/x.txt`), 'x');
+    }
+  });
+});
+
+test('owner reads only their own apartment data', async () => {
+  const d = db('o1');
+  await assertSucceeds(getDoc(doc(d, 'apartments/a1')));
+  await assertSucceeds(getDocs(query(collection(d, 'payments'), where('apartmentId', '==', 'a1'))));
+  await assertFails(getDoc(doc(d, 'apartments/a2')));
+  await assertFails(getDoc(doc(d, 'payments/p2')));
+  await assertFails(getDocs(collection(d, 'payments')));
+  await assertFails(getDoc(doc(d, 'users/o2')));
+});
+
+test('owner cannot change apartment, role or payments', async () => {
+  const d = db('o1');
+  await assertFails(updateDoc(doc(d, 'users/o1'), { apartmentId: 'a2' }));
+  await assertFails(updateDoc(doc(d, 'users/o1'), { role: 'admin' }));
+  await assertFails(updateDoc(doc(d, 'payments/p1'), { amount: 0 }));
+});
+
+test('travel request only for own apartment', async () => {
+  const d = db('o1');
+  const r = { ownerUid: 'o1', fromDate: '2027-01-01', toDate: '2027-01-05', status: 'pending' };
+  await assertSucceeds(setDoc(doc(d, 'travelRequests/t1'), { ...r, apartmentId: 'a1' }));
+  await assertFails(setDoc(doc(d, 'travelRequests/t2'), { ...r, apartmentId: 'a2' }));
+});
+
+test('admin cannot break one owner / one apartment', async () => {
+  const d = db('admin');
+  await assertFails(updateDoc(doc(d, 'users/o1'), { apartmentId: 'a2' }));
+  await assertFails(updateDoc(doc(d, 'apartments/a2'), { ownerUid: 'o1' }));
+  await assertFails(setDoc(doc(d, 'users/o3'), { name: '3', role: 'owner', apartmentId: 'a1' }));
+  const ok = writeBatch(d);
+  ok.set(doc(d, 'apartments/a3'), { floorId: 'f1', number: '3', ownerUid: 'o3' });
+  ok.set(doc(d, 'users/o3'), { name: '3', role: 'owner', apartmentId: 'a3' });
+  await assertSucceeds(ok.commit());
+});
+
+test('unregistered user gets nothing', async () => {
+  await assertFails(getDoc(doc(db('stranger'), 'apartments/a1')));
+});
+
+test('storage is isolated per apartment', async () => {
+  await assertSucceeds(getBytes(ref(st('o1'), 'apartments/a1/x.txt')));
+  await assertFails(getBytes(ref(st('o1'), 'apartments/a2/x.txt')));
+  await assertFails(uploadString(ref(st('o1'), 'apartments/a1/y.txt'), 'y'));
+});
