@@ -1,0 +1,234 @@
+// Firestore side of the finance system. Nothing here deletes a financial record.
+// (The only delete frees the duplicate-number lock of a rejected request.)
+import {
+  addDoc, collection, doc, getDocFromServer, getDocsFromServer, query, runTransaction, setDoc, where,
+  writeBatch, type Firestore, type Transaction,
+} from 'firebase/firestore';
+import { COLLECTIONS, type Subscription, type TravelRequest } from '../models';
+import {
+  allocate, addMonths, buildStatement, cleanPayment, currentPeriod, exemptionDates, periodsBetween,
+  referenceKey, subscriptionId, totals,
+} from './logic';
+import {
+  DEFAULT_MONTHLY_FEE, FINANCE_COLLECTIONS as F, MAX_ADVANCE_MONTHS,
+  type ExpenseRecord, type FinanceSettings, type PaymentInput, type PaymentRecord, type PaymentRequest,
+} from './types';
+
+const now = () => new Date().toISOString();
+
+function log(db: Firestore, tx: Transaction, action: string, byUid: string, refId: string, details: object) {
+  tx.set(doc(collection(db, F.log)), { action, byUid, refId, details, at: now() });
+}
+
+export async function getSettings(db: Firestore): Promise<FinanceSettings> {
+  const snap = await getDocFromServer(doc(db, F.settings, 'config'));
+  if (!snap.exists()) throw new Error('finance-not-configured');
+  return snap.data() as FinanceSettings;
+}
+
+export function saveSettings(db: Firestore, adminUid: string, startPeriod: string, monthlyFee = DEFAULT_MONTHLY_FEE) {
+  periodsBetween(startPeriod, startPeriod);
+  if (!Number.isSafeInteger(monthlyFee) || monthlyFee <= 0) throw new Error('invalid-amount');
+  return runTransaction(db, async (tx) => {
+    tx.set(doc(db, F.settings, 'config'), { startPeriod, monthlyFee });
+    log(db, tx, 'settings-saved', adminUid, 'config', { startPeriod, monthlyFee });
+  });
+}
+
+/** Creates missing subscriptions up to the current month. Safe to run repeatedly (admin only). */
+export async function generateSubscriptions(db: Firestore, apartmentIds: string[]) {
+  const settings = await getSettings(db);
+  const periods = periodsBetween(settings.startPeriod, currentPeriod());
+  for (const apartmentId of apartmentIds) {
+    const have = new Set((await byApartment<Subscription>(db, COLLECTIONS.subscriptions, apartmentId)).map((s) => s.period));
+    const missing = periods.filter((p) => !have.has(p));
+    for (let i = 0; i < missing.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const period of missing.slice(i, i + 400)) {
+        batch.set(doc(db, COLLECTIONS.subscriptions, subscriptionId(apartmentId, period)),
+          { apartmentId, period, amount: settings.monthlyFee });
+      }
+      await batch.commit();
+    }
+  }
+}
+
+async function byApartment<T>(db: Firestore, name: string, apartmentId: string, ownerUid?: string): Promise<T[]> {
+  const filters = [where('apartmentId', '==', apartmentId), ...(ownerUid ? [where('ownerUid', '==', ownerUid)] : [])];
+  return (await getDocsFromServer(query(collection(db, name), ...filters))).docs.map((d) => d.data() as T);
+}
+
+/** Pass ownerUid when the caller is the owner (required by the travelRequests read rule). */
+export async function getStatement(db: Firestore, apartmentId: string, ownerUid?: string, through?: string) {
+  const [settings, subscriptions, payments, requests] = await Promise.all([
+    getSettings(db),
+    byApartment<Subscription>(db, COLLECTIONS.subscriptions, apartmentId),
+    byApartment<PaymentRecord>(db, COLLECTIONS.payments, apartmentId),
+    byApartment<TravelRequest>(db, COLLECTIONS.travelRequests, apartmentId, ownerUid),
+  ]);
+  return buildStatement({ apartmentId, settings, current: currentPeriod(), through, subscriptions, payments, requests });
+}
+
+export async function requestPayment(db: Firestore, apartmentId: string, ownerUid: string, input: PaymentInput) {
+  const data = cleanPayment(input);
+  const request = doc(collection(db, F.paymentRequests));
+  const batch = writeBatch(db);
+  batch.set(request, { ...data, apartmentId, ownerUid, status: 'pending' } satisfies PaymentRequest);
+  // Rules must allow owners to create (never update) this lock: a duplicate then fails the whole batch.
+  if (data.reference) batch.set(doc(db, F.transactionRefs, referenceKey(data.reference)), { requestId: request.id });
+  await batch.commit();
+  return request.id;
+}
+
+/** Writes the payment documents. All reads must already be done except the ones made here. */
+async function applyPayment(
+  db: Firestore, tx: Transaction, apartmentId: string, data: PaymentInput, adminUid: string,
+  selected?: string[], requestId?: string,
+) {
+  // Reading then bumping this document serialises concurrent payments for one apartment.
+  const account = doc(db, F.accounts, apartmentId);
+  const version: number = (await tx.get(account)).data()?.version ?? 0;
+  const horizon = addMonths(currentPeriod(), MAX_ADVANCE_MONTHS);
+  const through = [horizon, ...(selected ?? [])].sort().at(-1)!;
+  if (through > horizon) throw new Error('month-too-far-ahead');
+  const statement = await getStatement(db, apartmentId, undefined, through);
+  const parts = allocate(statement.lines, data.amount, selected);
+  const existing = new Set((await byApartment<Subscription>(db, COLLECTIONS.subscriptions, apartmentId)).map((s) => s.period));
+
+  for (const part of parts) {
+    const subId = subscriptionId(apartmentId, part.period);
+    if (!existing.has(part.period)) {
+      const amount = statement.lines.find((l) => l.period === part.period)!.amount;
+      tx.set(doc(db, COLLECTIONS.subscriptions, subId), { apartmentId, period: part.period, amount });
+    }
+    const record: PaymentRecord = {
+      apartmentId, subscriptionId: subId, amount: part.amount, paidAt: data.paidAt, method: data.method,
+      recordedBy: adminUid, ...(data.reference ? { reference: data.reference } : {}), ...(requestId ? { requestId } : {}),
+      ...(data.proofPath ? { proofPath: data.proofPath } : {}),
+    };
+    tx.set(doc(collection(db, COLLECTIONS.payments)), record);
+  }
+  tx.set(account, { version: version + 1 });
+  log(db, tx, requestId ? 'payment-approved' : 'payment-recorded', adminUid, requestId ?? apartmentId,
+    { apartmentId, total: data.amount, parts });
+}
+
+export function approvePayment(db: Firestore, requestId: string, adminUid: string, selected?: string[]) {
+  return runTransaction(db, async (tx) => {
+    const ref = doc(db, F.paymentRequests, requestId);
+    const request = (await tx.get(ref)).data() as PaymentRequest | undefined;
+    if (request?.status !== 'pending') throw new Error('request-not-pending');
+    const data = cleanPayment(request);
+    if (data.reference) {
+      const lock = await tx.get(doc(db, F.transactionRefs, referenceKey(data.reference)));
+      if (lock.data()?.requestId !== requestId) throw new Error('duplicate-reference');
+    }
+    await applyPayment(db, tx, request.apartmentId, data, adminUid, selected, requestId);
+    tx.update(ref, { status: 'approved' });
+  });
+}
+
+export function rejectPayment(db: Firestore, requestId: string, adminUid: string, reason = '') {
+  return runTransaction(db, async (tx) => {
+    const ref = doc(db, F.paymentRequests, requestId);
+    const request = (await tx.get(ref)).data() as PaymentRequest | undefined;
+    if (request?.status !== 'pending') throw new Error('request-not-pending');
+    const lockRef = request.reference ? doc(db, F.transactionRefs, referenceKey(request.reference)) : null;
+    const owns = lockRef && (await tx.get(lockRef)).data()?.requestId === requestId;
+    tx.update(ref, { status: 'rejected', rejectReason: reason });
+    if (lockRef && owns) tx.delete(lockRef);
+    log(db, tx, 'payment-rejected', adminUid, requestId, { reason });
+  });
+}
+
+/** Direct payment recorded by the admin on the owner's behalf. */
+export function recordPayment(db: Firestore, apartmentId: string, adminUid: string, input: PaymentInput, selected?: string[]) {
+  const data = cleanPayment(input);
+  return runTransaction(db, async (tx) => {
+    const lockRef = data.reference ? doc(db, F.transactionRefs, referenceKey(data.reference)) : null;
+    if (lockRef && (await tx.get(lockRef)).exists()) throw new Error('duplicate-reference');
+    await applyPayment(db, tx, apartmentId, data, adminUid, selected);
+    if (lockRef) tx.set(lockRef, { requestId: null });
+  });
+}
+
+export async function requestExemption(db: Firestore, apartmentId: string, ownerUid: string, from: string, to: string) {
+  const request: TravelRequest = { apartmentId, ownerUid, ...exemptionDates(from, to), status: 'pending' };
+  return (await addDoc(collection(db, COLLECTIONS.travelRequests), request)).id;
+}
+
+/** Admin records an approved exemption directly. */
+export function recordExemption(db: Firestore, adminUid: string, apartmentId: string, ownerUid: string, from: string, to: string) {
+  const request: TravelRequest = { apartmentId, ownerUid, ...exemptionDates(from, to), status: 'approved' };
+  const ref = doc(collection(db, COLLECTIONS.travelRequests));
+  return runTransaction(db, async (tx) => {
+    const account = doc(db, F.accounts, apartmentId);
+    const version: number = (await tx.get(account)).data()?.version ?? 0;
+    tx.set(ref, request);
+    tx.set(account, { version: version + 1 });
+    log(db, tx, 'exemption-recorded', adminUid, ref.id, request);
+  });
+}
+
+function updateExemption(
+  db: Firestore, id: string, adminUid: string, action: string,
+  change: (current: TravelRequest) => Partial<TravelRequest>,
+) {
+  return runTransaction(db, async (tx) => {
+    const ref = doc(db, COLLECTIONS.travelRequests, id);
+    const before = (await tx.get(ref)).data() as TravelRequest | undefined;
+    if (!before) throw new Error('exemption-not-found');
+    const account = doc(db, F.accounts, before.apartmentId);
+    const version: number = (await tx.get(account)).data()?.version ?? 0;
+    const after = change(before);
+    tx.update(ref, after);
+    tx.set(account, { version: version + 1 });
+    log(db, tx, action, adminUid, id, { before, after });
+  });
+}
+
+export const decideExemption = (db: Firestore, id: string, adminUid: string, status: 'approved' | 'rejected') =>
+  updateExemption(db, id, adminUid, `exemption-${status}`, (r) => {
+    if (r.status !== 'pending') throw new Error('request-not-pending');
+    return { status };
+  });
+
+/** Edit or extend an approved exemption. */
+export const changeExemption = (db: Firestore, id: string, adminUid: string, from: string, to: string) =>
+  updateExemption(db, id, adminUid, 'exemption-changed', (r) => {
+    if (r.status !== 'approved') throw new Error('exemption-not-approved');
+    return exemptionDates(from, to);
+  });
+
+/** `lastPeriod` is the last exempt month; one before the start cancels the exemption. */
+export const endExemption = (db: Firestore, id: string, adminUid: string, lastPeriod: string) =>
+  updateExemption(db, id, adminUid, 'exemption-ended', (r) => {
+    if (r.status !== 'approved') throw new Error('exemption-not-approved');
+    const from = r.fromDate.slice(0, 7);
+    if (lastPeriod < from) return { status: 'rejected' };
+    if (lastPeriod > r.toDate.slice(0, 7)) throw new Error('use-change-to-extend');
+    return exemptionDates(from, lastPeriod);
+  });
+
+export function addExpenseCategory(db: Firestore, name: string) {
+  if (!name.trim()) throw new Error('invalid-category');
+  return setDoc(doc(db, F.expenseCategories, encodeURIComponent(name.trim())), { name: name.trim() });
+}
+
+export function addExpense(db: Firestore, adminUid: string, input: Omit<ExpenseRecord, 'recordedBy'>) {
+  if (!Number.isSafeInteger(input.amount) || input.amount <= 0) throw new Error('invalid-amount');
+  if (!input.category.trim() || !input.description.trim()) throw new Error('missing-fields');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.spentAt)) throw new Error('invalid-date');
+  const ref = doc(collection(db, COLLECTIONS.expenses));
+  return runTransaction(db, async (tx) => {
+    tx.set(ref, { ...input, recordedBy: adminUid });
+    log(db, tx, 'expense-added', adminUid, ref.id, input);
+  });
+}
+
+/** Revenue, expenses and net balance (admin only). */
+export async function getTotals(db: Firestore) {
+  const all = async (name: string) =>
+    (await getDocsFromServer(collection(db, name))).docs.map((d) => d.data() as { amount: number });
+  return totals(await all(COLLECTIONS.payments), await all(COLLECTIONS.expenses));
+}
