@@ -13,6 +13,7 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
+  const [debugInfo, setDebugInfo] = useState('');
 
   useEffect(() => onAuthStateChanged(auth, async (u) => {
     setUser(u); setProfile(undefined); setError('');
@@ -20,8 +21,18 @@ export default function App() {
     try {
       const snap = await getDoc(doc(db, 'users', u.uid));
       if (auth.currentUser?.uid !== u.uid) return; // account changed while loading
-      if (snap.exists()) setProfile(snap.data() as UserProfile);
-      else setError('الحساب غير مفعّل. تواصل مع مسؤول العمارة.');
+      if (snap.exists()) {
+        const data = snap.data();
+        const rawRole = data.role;
+        const normalizedRole = typeof rawRole === 'string' ? rawRole.trim().toLowerCase() : '';
+        setDebugInfo(`Firebase: ${db.app.options.projectId} | UID: ${u.uid} | role: ${JSON.stringify(rawRole)} | type: ${typeof rawRole}`);
+        if (normalizedRole === 'admin' || normalizedRole === 'owner') {
+          setProfile({ name: String(data.name ?? ''), role: normalizedRole, apartmentId: typeof data.apartmentId === 'string' ? data.apartmentId : null });
+        } else {
+          setProfile(undefined);
+          setError('دور الحساب غير معروف. بيانات التشخيص: ' + `role=${JSON.stringify(rawRole)} (${typeof rawRole})`);
+        }
+      } else setError('الحساب غير مفعّل. تواصل مع مسؤول العمارة.');
     } catch { setError('تعذر تحميل الحساب. أعد المحاولة.'); }
   }), []);
 
@@ -56,6 +67,7 @@ export default function App() {
       <main>
         {profile && <p className="no-print">{profile.name} · {profile.role === 'admin' ? 'مسؤول' : 'مالك'}</p>}
         {error && <p role="alert">{error}</p>}
+        {debugInfo && <details className="no-print"><summary>تشخيص الحساب</summary><p dir="ltr">{debugInfo}</p></details>}
         {notice && <p role="status">{notice}</p>}
         {!user && (
           <form className="card" onSubmit={login}>
