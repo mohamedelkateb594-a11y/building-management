@@ -22,24 +22,36 @@ function ProofPreview({ path }: { path: string }) {
   return url ? <a href={url} target="_blank" rel="noreferrer">عرض صورة إثبات الدفع</a> : <small>جارٍ تحميل صورة الإثبات…</small>;
 }
 
-function Decide({ children, run }: { children: ReactNode; run: (s: 'approved' | 'rejected', reason: string) => Promise<unknown> }) {
+function Decide({ children, months = [], run }: {
+  children: ReactNode;
+  months?: { period: string; outstanding: number }[];
+  run: (s: 'approved' | 'rejected', reason: string, selected?: string[]) => Promise<unknown>;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [reason, setReason] = useState('');
+  const [selected, setSelected] = useState<string[]>([]);
   const go = async (s: 'approved' | 'rejected') => {
     if (s === 'rejected' && !reason.trim()) { setError('اكتب سبب الرفض أولاً.'); return; }
     setBusy(true); setError('');
-    try { await run(s, reason.trim()); } catch (e) { setError(errorText(e)); }
+    try { await run(s, reason.trim(), selected.length ? selected : undefined); }
+    catch (e) { setError(errorText(e)); }
     setBusy(false);
   };
   return (
     <li className="request">
       <span>{children}</span>
-      <label>سبب الرفض (مطلوب عند الرفض)<textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></label>
-      {!!months.length && <fieldset><legend>تخصيص أشهر السداد (اختياري؛ اتركها فارغة للسداد من الأقدم)</legend>
-        {months.map((m) => <label key={m.period}><input type="checkbox" checked={selected.includes(m.period)} onChange={(e) => setSelected((old) => e.target.checked ? [...old, m.period] : old.filter((p) => p !== m.period))} /> {m.period} — متبقي {formatMoney(m.outstanding)}</label>)}
+      {!!months.length && <fieldset>
+        <legend>تخصيص أشهر السداد (اختياري؛ اتركها فارغة للسداد من الأقدم)</legend>
+        {months.map((m) => <label key={m.period}>
+          <input type="checkbox" checked={selected.includes(m.period)}
+            onChange={(e) => setSelected((old) => e.target.checked ? [...old, m.period] : old.filter((p) => p !== m.period))} />
+          {' '}{m.period} — متبقي {formatMoney(m.outstanding)}
+        </label>)}
       </fieldset>}
-      <label>سبب الرفض (مطلوب عند الرفض)<textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></label>
+      <label>سبب الرفض (مطلوب عند الرفض)
+        <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+      </label>
       <div className="actions">
         <button className="primary" disabled={busy} onClick={() => go('approved')}>قبول</button>
         <button disabled={busy} onClick={() => go('rejected')}>رفض</button>
