@@ -77,7 +77,7 @@ export default function Owner({ profile, uid }: { profile: UserProfile; uid: str
             <label>إلى شهر<input name="to" type="month" required /></label>
           </Form>
           <ul className="list">
-            {data.travel.map((r) => <li key={r.id}><span>من {r.fromDate.slice(0, 7)} إلى {r.toDate.slice(0, 7)}</span><b className={r.status}>{statusLabel[r.status]}</b></li>)}
+            {data.travel.map((r) => <li key={r.id}><span>من {r.fromDate.slice(0, 7)} إلى {r.toDate.slice(0, 7)}{r.rejectReason ? ` — ${r.rejectReason}` : ''}</span><b className={r.status}>{statusLabel[r.status]}</b></li>)}
             {!data.travel.length && <li>لا يوجد إعفاء سفر مسجل لشقتك.</li>}
           </ul>
         </section>
