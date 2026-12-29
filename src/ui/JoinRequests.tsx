@@ -26,7 +26,7 @@ export async function decideJoin(uid: string, decision: 'approved' | 'rejected',
   });
 }
 
-export default function JoinRequests() {
+export default function JoinRequests({ apartments }: { apartments: { id: string; number: string }[] }) {
   const { data, failed, reload } = useLoad(load);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -43,7 +43,7 @@ export default function JoinRequests() {
     {!data.length && <p>لا توجد طلبات معلقة.</p>}
     <ul className="list">{data.map(r => <li key={r.id} className="request">
       <p>{r.name} · <bdi>{r.phone}</bdi> · <bdi>{r.email}</bdi></p>
-      <p>الشقة: {r.apartmentId}</p>
+      <p>الشقة: {apartments.find(a => a.id === r.apartmentId)?.number ?? r.apartmentId}</p>
       <div className="actions"><button disabled={!!busy} className="primary" onClick={() => decide(r.id, 'approved')}>قبول</button>
       <button disabled={!!busy} onClick={() => decide(r.id, 'rejected')}>رفض</button></div>
     </li>)}</ul>
