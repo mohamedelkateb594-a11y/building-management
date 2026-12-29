@@ -216,7 +216,7 @@ export default function Admin({ uid }: { uid: string }) {
       </>}
 
       {tab === 'requests' && <>
-        <JoinRequests />
+        <JoinRequests apartments={apartments} />
         <section className="card">
           <h2>طلبات الدفع المعلقة</h2>
           {!pendingPay ? <p>طلبات تأكيد الدفع غير مفعّلة بعد.</p> : !pendingPay.length ? <p>لا توجد طلبات.</p> :
