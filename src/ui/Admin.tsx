@@ -36,6 +36,10 @@ function Decide({ children, run }: { children: ReactNode; run: (s: 'approved' | 
     <li className="request">
       <span>{children}</span>
       <label>سبب الرفض (مطلوب عند الرفض)<textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></label>
+      {!!months.length && <fieldset><legend>تخصيص أشهر السداد (اختياري؛ اتركها فارغة للسداد من الأقدم)</legend>
+        {months.map((m) => <label key={m.period}><input type="checkbox" checked={selected.includes(m.period)} onChange={(e) => setSelected((old) => e.target.checked ? [...old, m.period] : old.filter((p) => p !== m.period))} /> {m.period} — متبقي {formatMoney(m.outstanding)}</label>)}
+      </fieldset>}
+      <label>سبب الرفض (مطلوب عند الرفض)<textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></label>
       <div className="actions">
         <button className="primary" disabled={busy} onClick={() => go('approved')}>قبول</button>
         <button disabled={busy} onClick={() => go('rejected')}>رفض</button>
@@ -172,8 +176,8 @@ export default function Admin({ uid }: { uid: string }) {
           <h2>طلبات الدفع المعلقة</h2>
           {!pendingPay ? <p>طلبات تأكيد الدفع غير مفعّلة بعد.</p> : !pendingPay.length ? <p>لا توجد طلبات.</p> :
             <ul className="list">{pendingPay.map((r) => (
-              <Decide key={r.id} run={async (s) => {
-                await (s === 'approved' ? approvePayment(db, r.id, uid) : rejectPayment(db, r.id, uid, reason));
+              <Decide key={r.id} months={statements(ledger).get(r.apartmentId)?.lines.filter((line) => line.outstanding > 0).map((line) => ({ period: line.period, outstanding: line.outstanding }))} run={async (s, reason, selected) => {
+                await (s === 'approved' ? approvePayment(db, r.id, uid, selected) : rejectPayment(db, r.id, uid, reason));
                 await reload();
               }}>
                 شقة {number(r.apartmentId)} — {formatMoney(r.amount)} — {r.paidAt} — {methodLabel[r.method]} {r.reference && <bdi>{r.reference}</bdi>} {r.proofPath && <ProofPreview path={r.proofPath} />}
