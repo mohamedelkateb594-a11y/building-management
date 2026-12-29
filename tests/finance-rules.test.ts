@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, test } from 'vitest';
 import { assertFails, assertSucceeds, initializeTestEnvironment, RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, setDoc, writeBatch } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, setDoc, writeBatch } from 'firebase/firestore';
 
 let env: RulesTestEnvironment;
 const db = (uid: string) => env.authenticatedContext(uid).firestore() as any;
@@ -47,10 +47,9 @@ test('financial records are protected', async () => {
 });
 
 test('all owners can read building expenses and categories but cannot manage them', async () => {
-  await assertSucceeds(setDoc(doc(db('o1'), 'expenses/e1')).then(() => { throw new Error('unexpected write'); }).catch(() => undefined));
+  await assertSucceeds(getDoc(doc(db('o1'), 'expenses/e1')));
   await assertFails(setDoc(doc(db('o1'), 'expenses/e2'), { description: 'x', amount: 1 }));
   await assertSucceeds(setDoc(doc(db('admin'), 'expenses/e2'), { description: 'x', amount: 1 }));
-  const { getDoc } = await import('firebase/firestore');
   await assertSucceeds(getDoc(doc(db('o2'), 'expenses/e1')));
   await assertSucceeds(getDoc(doc(db('o2'), 'expenseCategories/c1')));
   await assertFails(setDoc(doc(db('o2'), 'expenseCategories/c2'), { name: 'x' }));
@@ -64,7 +63,6 @@ test('travel exemptions are admin-controlled only', async () => {
   await assertSucceeds(setDoc(doc(db('admin'), 'travelRequests/admin-created'), {
     apartmentId: 'a1', ownerUid: 'o1', status: 'approved', fromDate: '2027-01-01', toDate: '2027-02-28',
   }));
-  const { getDoc } = await import('firebase/firestore');
   await assertSucceeds(getDoc(doc(owner, 'travelRequests/admin-created')));
   await assertFails(setDoc(doc(owner, 'travelRequests/admin-edited'), {
     apartmentId: 'a1', ownerUid: 'o1', status: 'approved', fromDate: '2027-01-01', toDate: '2027-02-28',
