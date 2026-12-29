@@ -10,6 +10,8 @@ service cloud.firestore {
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.status == 'pending';
     }
+    // yyyy-mm-dd: a malformed date would break statement calculation later.
+    function isDate(v) { return v is string && v.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
     function userAfter(uid) { return getAfter(/databases/$(database)/documents/users/$(uid)).data; }
     function aptAfter(id) { return getAfter(/databases/$(database)/documents/apartments/$(id)).data; }
 
@@ -73,6 +75,8 @@ service cloud.firestore {
       allow create: if isOwnNew()
         && request.resource.data.keys().hasOnly(['apartmentId', 'ownerUid', 'status', 'amount', 'paidAt', 'method', 'reference', 'proofPath'])
         && request.resource.data.amount is int && request.resource.data.amount > 0
+        && isDate(request.resource.data.paidAt)
+        && request.resource.data.method in ['cash', 'vodafone_cash', 'instapay']
         && (!('proofPath' in request.resource.data)
           || request.resource.data.proofPath.matches('^apartments/' + me().apartmentId + '/[^/]+$'));
       allow update: if isAdmin();
@@ -101,7 +105,9 @@ service cloud.firestore {
     match /travelRequests/{id} {
       allow read: if isAdmin() || (isMine() && resource.data.ownerUid == request.auth.uid);
       allow create: if isAdmin() || (isOwnNew()
-        && request.resource.data.keys().hasOnly(['apartmentId', 'ownerUid', 'fromDate', 'toDate', 'status']));
+        && request.resource.data.keys().hasOnly(['apartmentId', 'ownerUid', 'fromDate', 'toDate', 'status'])
+        && isDate(request.resource.data.fromDate) && isDate(request.resource.data.toDate)
+        && request.resource.data.fromDate <= request.resource.data.toDate);
       allow update: if isAdmin();
     }
   }

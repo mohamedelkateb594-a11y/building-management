@@ -43,3 +43,10 @@ test('financial records are protected', async () => {
   await assertFails(deleteDoc(doc(db('admin'), 'payments/p1')));
   await assertSucceeds(setDoc(doc(db('admin'), 'travelRequests/t1'), { apartmentId: 'a1', ownerUid: 'o1', status: 'approved' }));
 });
+
+test('owner travel dates must be valid and ordered', async () => {
+  const r = { apartmentId: 'a1', ownerUid: 'o1', status: 'pending' };
+  const d = db('o1');
+  await assertFails(setDoc(doc(d, 'travelRequests/bad'), { ...r, fromDate: 'x', toDate: 'y' }));
+  await assertFails(setDoc(doc(d, 'travelRequests/rev'), { ...r, fromDate: '2027-02-01', toDate: '2027-01-01' }));
+});
