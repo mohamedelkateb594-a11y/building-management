@@ -3,7 +3,7 @@ import { db, storage } from '../firebase';
 import { getDownloadURL, ref } from 'firebase/storage';
 import { addExpense, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings } from '../finance/service';
 import { uploadInvoice } from '../finance/proof';
-import { reverseExpense } from '../finance/corrections';
+import { reverseExpense, reversePayment } from '../finance/corrections';
 import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad } from './components';
 import { loadAdmin } from './data';
 import { errorText, formatMoney, methodLabel, parseMoney, statusLabel, today } from './format';
@@ -204,6 +204,29 @@ export default function Admin({ uid }: { uid: string }) {
               </li>;
             })}
             {!ledger.expenses.length && <li>لا توجد مصروفات مسجلة.</li>}
+          </ul>
+        </section>
+        <section className="card">
+          <h2>سجل الدفعات وتصحيحها</h2>
+          <ul className="list">
+            {[...ledger.payments].sort((a, b) => b.paidAt.localeCompare(a.paidAt)).map((p) => {
+              const reversalOf = (p as typeof p & { reversalOf?: string }).reversalOf;
+              const alreadyReversed = ledger.payments.some((x) => (x as typeof x & { reversalOf?: string }).reversalOf === p.id);
+              return <li key={p.id}>
+                <span>شقة {number(p.apartmentId)} · {p.paidAt} · {formatMoney(p.amount)} {p.reference ? `· ${p.reference}` : ''}</span>
+                {p.proofPath && <ProofPreview path={p.proofPath} />}
+                {!reversalOf && !alreadyReversed && <Form title="تصحيح الدفعة (قيد عكسي)" submit="عكس الدفعة" onSubmit={async (f) => {
+                  const reason = String(f.get('reason')).trim();
+                  if (!reason) return 'اكتب سبب التصحيح.';
+                  await reversePayment(db, p.id, uid, reason);
+                  await reload();
+                }}>
+                  <label>سبب التصحيح<input name="reason" required maxLength={300} /></label>
+                </Form>}
+                {reversalOf && <small>قيد عكسي للدفعة الأصلية.</small>}
+              </li>;
+            })}
+            {!ledger.payments.length && <li>لا توجد دفعات مسجلة.</li>}
           </ul>
         </section>
       </>}
