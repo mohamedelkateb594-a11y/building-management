@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
-import { db } from '../firebase';
-import { addExpense, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings } from '../finance/service';
+import { db, storage } from '../firebase';
+import { addExpense, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings, uploadInvoice } from '../finance/service';
 import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad } from './components';
 import { loadAdmin } from './data';
 import { errorText, formatMoney, methodLabel, parseMoney, statusLabel, today } from './format';
@@ -142,7 +142,9 @@ export default function Admin({ uid }: { uid: string }) {
           const category = String(f.get('category')).trim();
           if (!amount) return 'أدخل مبلغًا صحيحًا.';
           if (!description || !category) return 'أدخل التصنيف والبيان.';
-          await addExpense(db, uid, { description, category, amount, spentAt: String(f.get('date')) });
+          const invoice = f.get('invoice');
+          const invoicePath = invoice instanceof File && invoice.size > 0 ? await uploadInvoice(storage, invoice) : undefined;
+          await addExpense(db, uid, { description, category, amount, spentAt: String(f.get('date')), ...(invoicePath ? { invoicePath } : {}) });
           await reload();
         }}>
           <label>التصنيف<input name="category" list="categories" required maxLength={60} /></label>
@@ -150,6 +152,7 @@ export default function Admin({ uid }: { uid: string }) {
           <label>البيان<input name="description" required maxLength={200} /></label>
           <label>المبلغ (جنيه)<input name="amount" inputMode="decimal" required /></label>
           <label>التاريخ<input name="date" type="date" max={today()} defaultValue={today()} required /></label>
+          <label>صورة الفاتورة (اختياري)<input name="invoice" type="file" accept="image/*" /></label>
         </Form>
       </>}
 
