@@ -6,6 +6,7 @@ import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad
 import { loadAdmin } from './data';
 import { errorText, formatMoney, methodLabel, parseMoney, statusLabel, today } from './format';
 import Manage from './Manage';
+import { Tower, Drawer, TowerNameForm, useTowerName } from './Tower';
 import JoinRequests from './JoinRequests';
 import { annualTable, arrearsTable, byNumber, dashboard, expenseTable, monthlyTable, paymentsTable, revenueTable, statements, statementTable, type WithId } from './reports';
 import type { TravelRequest } from '../models';
@@ -53,6 +54,9 @@ function Decide({ children, months = [], run }: {
 }
 
 export default function Admin({ uid }: { uid: string }) {
+  const [towerName,setTowerName] = useTowerName();
+  const [menu,setMenu] = useState(false);
+  const [nameSettings,setNameSettings] = useState(false);
   const [tab, setTab] = useState<keyof typeof tabs>('home');
   const [kind, setKind] = useState<keyof typeof reportKinds>('monthly');
   const [month, setMonth] = useState(today().slice(0, 7));
@@ -88,12 +92,23 @@ export default function Admin({ uid }: { uid: string }) {
 
   return (
     <>
-      <Tabs tabs={tabs} value={tab} onChange={(t) => { setTab(t); setSelected(''); setManaging(false); }} />
+      <Drawer open={menu} close={()=>setMenu(false)} items={[
+        {label:'اسم البرج',action:()=>{setNameSettings(true);setTab('home');}},
+        {label:'إدارة الأدوار والشقق والملاك',action:()=>{setTab('apartments');setManaging(true);setSelected('');}},
+        {label:'المصروفات والإيرادات',action:()=>{setTab('record');setNameSettings(false);}},
+        {label:'الرصيد الافتتاحي',action:()=>{setTab('home');setNameSettings(false);}},
+        {label:'الطلبات والإعفاءات',action:()=>{setTab('requests');setNameSettings(false);}},
+        {label:'التقارير',action:()=>{setTab('reports');setNameSettings(false);}}
+      ]} />
+      <button className="settings-launch no-print" onClick={()=>setMenu(true)}>⚙ القائمة والإعدادات</button>
+      <Tabs tabs={tabs} value={tab} onChange={(t) => { setTab(t); setSelected(''); setManaging(false);setNameSettings(false); }} />
       {failed && <p role="alert">تعذر تحديث البيانات، المعروض قد يكون قديمًا.</p>}
       {data.generationFailed && <p role="alert">تعذر إنشاء اشتراكات بعض الأشهر.</p>}
       {finance === 'blocked' && <p className="card" role="alert">قواعد صلاحيات النظام المالي غير مفعّلة بعد (docs/finance.md). الأرقام المعتمدة عليها لا تظهر.</p>}
 
       {tab === 'home' && <>
+        {nameSettings && <TowerNameForm name={towerName} onSave={setTowerName}/>}
+        <div className="balance-hero"><span>رصيد صندوق العمارة</span><strong>{money(d.net+(ledger.settings?.openingBalance??0))}</strong></div>
         {ready && <details className="card"><summary>تعديل الرصيد الافتتاحي للعمارة</summary>
           <Form title="الرصيد الافتتاحي" submit="حفظ الرصيد" onSubmit={async (f) => {
             const raw = String(f.get('balance')).trim();
@@ -138,6 +153,7 @@ export default function Admin({ uid }: { uid: string }) {
         <Report table={paymentsTable(current.number, ledger.payments.filter((p) => p.apartmentId === current.id), methodLabel)} />
       </> : <>
         <p><button className="primary" onClick={() => setManaging(true)}>إدارة الأدوار والشقق والملاك</button></p>
+        <Tower name={towerName} floors={floors} apartments={apartments} owner={owner} onSelect={setSelected} editable reload={reload}/>
         {groups.map((g) => (
           <section className="card" key={g.key}>
             <h2>{g.title}</h2>
