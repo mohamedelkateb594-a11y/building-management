@@ -42,13 +42,17 @@ export async function generateSubscriptions(db: Firestore, apartmentIds: string[
   for (const apartmentId of apartmentIds) {
     const have = new Set((await byApartment<Subscription>(db, COLLECTIONS.subscriptions, apartmentId)).map((s) => s.period));
     const missing = periods.filter((p) => !have.has(p));
-    for (let i = 0; i < missing.length; i += 400) {
-      const batch = writeBatch(db);
-      for (const period of missing.slice(i, i + 400)) {
-        batch.set(doc(db, COLLECTIONS.subscriptions, subscriptionId(apartmentId, period)),
-          { apartmentId, period, amount: settings.monthlyFee });
-      }
-      await batch.commit();
+    // Two admin sessions may generate the same month concurrently. Re-read inside
+    // the transaction so a retry never overwrites an already-created charge.
+    for (let i = 0; i < missing.length; i += 100) {
+      const chunk = missing.slice(i, i + 100);
+      await runTransaction(db, async (tx) => {
+        const refs = chunk.map(period => doc(db, COLLECTIONS.subscriptions, subscriptionId(apartmentId, period)));
+        const existing = await Promise.all(refs.map(ref => tx.get(ref)));
+        existing.forEach((snap, index) => {
+          if (!snap.exists()) tx.set(refs[index], { apartmentId, period: chunk[index], amount: settings.monthlyFee });
+        });
+      });
     }
   }
 }
