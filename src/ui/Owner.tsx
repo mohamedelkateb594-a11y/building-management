@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Drawer } from './Tower';
+import { Drawer, Tower, useTowerName } from './Tower';
 import { db } from '../firebase';
 import { requestPayment, requestTravel } from '../finance/service';
 import type { UserProfile } from '../models';
@@ -12,6 +12,7 @@ const tabs = { account: 'حسابي', statement: 'كشف الحساب', requests
 const unavailable = <p className="card" role="alert">بيانات الحساب المالي غير متاحة بعد. تواصل مع مسؤول العمارة.</p>;
 
 export default function Owner({ profile, uid }: { profile: UserProfile; uid: string }) {
+  const [towerName]=useTowerName();
   const [menu,setMenu]=useState(false);
   useEffect(()=>{const open=()=>setMenu(true);window.addEventListener('open-building-menu',open);return()=>window.removeEventListener('open-building-menu',open);},[]);
   const [tab, setTab] = useState<keyof typeof tabs>('account');
@@ -28,6 +29,7 @@ export default function Owner({ profile, uid }: { profile: UserProfile; uid: str
       {failed && <p role="alert">تعذر تحديث البيانات، المعروض قد يكون قديمًا.</p>}
       {tab === 'account' && <>
         <h2>شقة {data.apartmentNumber}</h2>
+        <Tower name={towerName} floors={data.floors} apartments={data.towerApartments} owner={()=>profile.name} selected={apartmentId}/>
         {s && settings ? <Stats items={[
           ['الاشتراك الشهري', formatMoney(settings.monthlyFee)], ['إجمالي المدفوع', formatMoney(s.totalPaid)],
           ['المتبقي', formatMoney(s.totalDue)], ['المتأخرات', formatMoney(s.arrears)],
