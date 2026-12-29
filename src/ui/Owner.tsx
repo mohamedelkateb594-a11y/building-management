@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { db } from '../firebase';
-import { requestExemption, requestPayment } from '../finance/service';
+import { requestPayment } from '../finance/service';
 import type { UserProfile } from '../models';
 import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad } from './components';
 import { loadOwner } from './data';
-import { formatMoney, methodLabel, statusLabel, today } from './format';
+import { formatMoney, methodLabel, statusLabel } from './format';
 import { statementTable } from './reports';
 
 const tabs = { account: 'حسابي', statement: 'كشف الحساب', requests: 'طلباتي' };
@@ -55,18 +55,14 @@ export default function Owner({ profile, uid }: { profile: UserProfile; uid: str
               {!data.paymentRequests.length && <li>لا توجد طلبات دفع.</li>}
             </ul>
           </>}
-        <Form title="إيقاف الاشتراك بسبب السفر" submit="إرسال الطلب" onSubmit={async (f) => {
-          await requestExemption(db, apartmentId, uid, String(f.get('from')), String(f.get('to')));
-          await reload();
-        }}>
-          <p>الإيقاف بالأشهر الكاملة.</p>
-          <label>من شهر<input name="from" type="month" min={today().slice(0, 7)} required /></label>
-          <label>إلى شهر<input name="to" type="month" min={today().slice(0, 7)} required /></label>
-        </Form>
-        <ul className="list card">
-          {data.travel.map((r) => <li key={r.id}><span>من {r.fromDate.slice(0, 7)} إلى {r.toDate.slice(0, 7)}</span><b className={r.status}>{statusLabel[r.status]}</b></li>)}
-          {!data.travel.length && <li>لا توجد طلبات سفر.</li>}
-        </ul>
+        <section className="card">
+          <h2>حالة إعفاء السفر</h2>
+          <p>قرار الإعفاء وتسجيله من اختصاص مسؤول العمارة فقط. يمكنك الاطلاع على الحالة المسجلة لشقتك هنا.</p>
+          <ul className="list">
+            {data.travel.map((r) => <li key={r.id}><span>من {r.fromDate.slice(0, 7)} إلى {r.toDate.slice(0, 7)}</span><b className={r.status}>{statusLabel[r.status]}</b></li>)}
+            {!data.travel.length && <li>لا يوجد إعفاء سفر مسجل لشقتك.</li>}
+          </ul>
+        </section>
       </>}
     </>
   );
