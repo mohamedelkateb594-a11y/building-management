@@ -20,7 +20,11 @@ export interface PaymentRequest extends PaymentInput {
 export interface PaymentRecord extends Payment {
   method: PaymentMethod; reference?: string; proofPath?: string; requestId?: string; recordedBy: string;
 }
-export interface ExpenseRecord extends Expense { category: string; recordedBy: string }
+export interface ExpenseRecord extends Expense {
+  name: string; category: string; recordedBy: string; invoicePath?: string;
+}
+/** A correction is a new negative entry; the original is never changed. */
+export interface Reversal { reversalOf: string; reason: string }
 
 export const FINANCE_COLLECTIONS = {
   settings: 'financeSettings', accounts: 'financeAccounts', paymentRequests: 'paymentRequests',

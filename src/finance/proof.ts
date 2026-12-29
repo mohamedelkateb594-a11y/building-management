@@ -7,3 +7,6 @@ export async function uploadProof(storage: FirebaseStorage, apartmentId: string,
   await uploadBytes(ref(storage, path), file, { contentType: file.type });
   return path;
 }
+
+/** Optional expense invoice (admin only). Returns the path to send as `invoicePath`. */
+export const uploadInvoice = (storage: FirebaseStorage, file: File) => uploadProof(storage, 'building', file);

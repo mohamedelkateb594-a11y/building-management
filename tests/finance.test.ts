@@ -65,7 +65,7 @@ describe('travel exemption', () => {
 
 describe('references, input and totals', () => {
   it('treats spacing, case and Arabic digits as the same number', () => {
-    expect(referenceKey(' ab-١٢ ٣ ')).toBe(referenceKey('AB123'));
+    expect(referenceKey(' ab-\u0661\u0662 \u0663 ')).toBe(referenceKey('AB123'));
   });
   it('requires a number except for cash and drops empty fields', () => {
     const base = { amount: 100, paidAt: '2026-03-01' };
@@ -75,5 +75,13 @@ describe('references, input and totals', () => {
   it('uses Cairo time and computes the net balance', () => {
     expect(currentPeriod(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01');
     expect(totals([{ amount: 30_000 }], [{ amount: 12_000 }])).toEqual({ revenue: 30_000, expenses: 12_000, net: 18_000 });
+  });
+});
+
+describe('corrections', () => {
+  it('nets a reversed payment and expense to zero', () => {
+    const s = st([pay('2026-01', 10_000), pay('2026-01', -10_000)]);
+    expect([s.totalDue, s.totalPaid]).toEqual([30_000, 0]);
+    expect(totals([], [{ amount: 500 }, { amount: -500 }]).expenses).toBe(0);
   });
 });
