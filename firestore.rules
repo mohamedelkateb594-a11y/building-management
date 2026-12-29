@@ -91,24 +91,24 @@ service cloud.firestore {
     match /financeAccounts/{id} {
       allow read, create, update: if isAdmin();
     }
+    // Owners may view all building expenses and categories; only admins can manage them.
     match /expenseCategories/{id} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin() || isOwner();
+      allow create, update, delete: if isAdmin();
     }
     match /financialLog/{id} {
       allow read: if isAdmin();
       allow create: if isAdmin() && request.resource.data.byUid == request.auth.uid;
     }
-    // Owner visibility of expenses is not specified yet: admin only.
     match /expenses/{id} {
-      allow read, create, update: if isAdmin();
+      allow read: if isAdmin() || isOwner();
+      allow create, update: if isAdmin();
     }
+    // Travel exemptions are exclusively administered by the building admin.
+    // Owners can see their own apartment's recorded exemption status, but cannot submit or decide it.
     match /travelRequests/{id} {
       allow read: if isAdmin() || (isMine() && resource.data.ownerUid == request.auth.uid);
-      allow create: if isAdmin() || (isOwnNew()
-        && request.resource.data.keys().hasOnly(['apartmentId', 'ownerUid', 'fromDate', 'toDate', 'status'])
-        && isDate(request.resource.data.fromDate) && isDate(request.resource.data.toDate)
-        && request.resource.data.fromDate <= request.resource.data.toDate);
-      allow update: if isAdmin();
+      allow create, update, delete: if isAdmin();
     }
   }
 }
