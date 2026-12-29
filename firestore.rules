@@ -104,11 +104,16 @@ service cloud.firestore {
       allow read: if isAdmin() || isOwner();
       allow create, update: if isAdmin();
     }
-    // Travel exemptions are exclusively administered by the building admin.
-    // Owners can see their own apartment's recorded exemption status, but cannot submit or decide it.
+    // Owners can submit a pending request for their own apartment only.
     match /travelRequests/{id} {
       allow read: if isAdmin() || (isMine() && resource.data.ownerUid == request.auth.uid);
-      allow create, update, delete: if isAdmin();
+      allow create: if isAdmin() || (isOwnNew()
+        && request.resource.data.keys().hasOnly(['apartmentId', 'ownerUid', 'fromDate', 'toDate', 'status'])
+        && isDate(request.resource.data.fromDate) && isDate(request.resource.data.toDate)
+        && request.resource.data.fromDate <= request.resource.data.toDate
+        && request.resource.data.fromDate.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-01$')
+        && request.resource.data.toDate.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(28|29|30|31)$'));
+      allow update: if isAdmin();
     }
   }
 }
