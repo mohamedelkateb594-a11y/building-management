@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { db } from '../firebase';
 import { addExpense, decideTravel, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings, saveOpeningBalance } from '../finance/service';
 import { reverseExpense, reversePayment } from '../finance/corrections';
@@ -56,6 +56,7 @@ function Decide({ children, months = [], run }: {
 export default function Admin({ uid }: { uid: string }) {
   const [towerName,setTowerName] = useTowerName();
   const [menu,setMenu] = useState(false);
+  useEffect(()=>{const open=()=>setMenu(true);window.addEventListener('open-building-menu',open);return()=>window.removeEventListener('open-building-menu',open);},[]);
   const [nameSettings,setNameSettings] = useState(false);
   const [tab, setTab] = useState<keyof typeof tabs>('home');
   const [kind, setKind] = useState<keyof typeof reportKinds>('monthly');
