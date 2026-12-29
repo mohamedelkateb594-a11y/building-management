@@ -1,0 +1,311 @@
+import { type ReactNode, useEffect, useState } from 'react';
+import { db, storage } from '../firebase';
+import { getDownloadURL, ref } from 'firebase/storage';
+import { addExpense, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings } from '../finance/service';
+import { uploadInvoice } from '../finance/proof';
+import { reverseExpense, reversePayment } from '../finance/corrections';
+import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad } from './components';
+import { loadAdmin } from './data';
+import { errorText, formatMoney, methodLabel, parseMoney, statusLabel, today } from './format';
+import Manage from './Manage';
+import { annualTable, arrearsTable, byNumber, dashboard, expenseTable, monthlyTable, paymentsTable, revenueTable, statements, statementTable, type WithId } from './reports';
+import type { TravelRequest } from '../models';
+
+const tabs = { home: 'الرئيسية', apartments: 'الشقق', record: 'تسجيل', requests: 'الطلبات', reports: 'التقارير' };
+const reportKinds = { monthly: 'شهري', annual: 'سنوي', revenue: 'الإيرادات', expenses: 'المصروفات', arrears: 'المتأخرات' };
+
+function ProofPreview({ path, label = 'عرض صورة إثبات الدفع' }: { path: string; label?: string }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    let active = true;
+    void getDownloadURL(ref(storage, path)).then((value) => { if (active) setUrl(value); }).catch(() => {});
+    return () => { active = false; };
+  }, [path]);
+  return url ? <a href={url} target="_blank" rel="noreferrer">{label}</a> : <small>جارٍ تحميل صورة الإثبات…</small>;
+}
+
+function Decide({ children, months = [], run }: {
+  children: ReactNode;
+  months?: { period: string; outstanding: number }[];
+  run: (s: 'approved' | 'rejected', reason: string, selected?: string[]) => Promise<unknown>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [reason, setReason] = useState('');
+  const [selected, setSelected] = useState<string[]>([]);
+  const go = async (s: 'approved' | 'rejected') => {
+    if (s === 'rejected' && !reason.trim()) { setError('اكتب سبب الرفض أولاً.'); return; }
+    setBusy(true); setError('');
+    try { await run(s, reason.trim(), selected.length ? selected : undefined); }
+    catch (e) { setError(errorText(e)); }
+    setBusy(false);
+  };
+  return (
+    <li className="request">
+      <span>{children}</span>
+      {!!months.length && <fieldset>
+        <legend>تخصيص أشهر السداد (اختياري؛ اتركها فارغة للسداد من الأقدم)</legend>
+        {months.map((m) => <label key={m.period}>
+          <input type="checkbox" checked={selected.includes(m.period)}
+            onChange={(e) => setSelected((old) => e.target.checked ? [...old, m.period] : old.filter((p) => p !== m.period))} />
+          {' '}{m.period} — متبقي {formatMoney(m.outstanding)}
+        </label>)}
+      </fieldset>}
+      <label>سبب الرفض (مطلوب عند الرفض)
+        <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+      </label>
+      <div className="actions">
+        <button className="primary" disabled={busy} onClick={() => go('approved')}>قبول</button>
+        <button disabled={busy} onClick={() => go('rejected')}>رفض</button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </li>
+  );
+}
+
+export default function Admin({ uid }: { uid: string }) {
+  const [tab, setTab] = useState<keyof typeof tabs>('home');
+  const [kind, setKind] = useState<keyof typeof reportKinds>('monthly');
+  const [month, setMonth] = useState(today().slice(0, 7));
+  const [selected, setSelected] = useState('');
+  const [managing, setManaging] = useState(false);
+  const { data, failed, reload } = useLoad(loadAdmin);
+  if (!data) return <Loading failed={failed} retry={reload} />;
+
+  const { ledger, floors, finance } = data;
+  const ready = finance === 'ready';
+  const number = (id: string) => ledger.apartments.find((a) => a.id === id)?.number ?? '—';
+  const owner = (id: string | null) => (id && ledger.ownerNames[id]) || 'بدون مالك';
+  const apartments = [...ledger.apartments].sort(byNumber);
+  const pendingPay = data.paymentRequests?.filter((r) => r.status === 'pending');
+  const travelRecords = ledger.requests as WithId<TravelRequest>[];
+  const current = apartments.find((a) => a.id === selected);
+  const statement = current && statements(ledger).get(current.id);
+  const floorIds = new Set(floors.map((f) => f.id));
+  const groups = [
+    ...[...floors].sort((a, b) => a.number - b.number).map((f) => ({ key: f.id, title: `الدور ${f.number}`, items: apartments.filter((a) => a.floorId === f.id) })),
+    { key: '_', title: 'بدون دور', items: apartments.filter((a) => !floorIds.has(a.floorId)) },
+  ].filter((g) => g.items.length || g.key !== '_');
+  const d = dashboard(ledger, floors.length);
+  const money = (v: number) => (ready ? formatMoney(v) : '—');
+  const count = (v: number) => (ready ? v : '—');
+  const table = () => ({
+    monthly: () => monthlyTable(ledger, month),
+    annual: () => annualTable(ledger, month.slice(0, 4)),
+    revenue: () => revenueTable(ledger, month),
+    expenses: () => expenseTable(ledger, month),
+    arrears: () => arrearsTable(ledger),
+  })[kind]();
+
+  return (
+    <>
+      <Tabs tabs={tabs} value={tab} onChange={(t) => { setTab(t); setSelected(''); setManaging(false); }} />
+      {failed && <p role="alert">تعذر تحديث البيانات، المعروض قد يكون قديمًا.</p>}
+      {data.generationFailed && <p role="alert">تعذر إنشاء اشتراكات بعض الأشهر.</p>}
+      {finance === 'blocked' && <p className="card" role="alert">قواعد صلاحيات النظام المالي غير مفعّلة بعد (docs/finance.md). الأرقام المعتمدة عليها لا تظهر.</p>}
+
+      {tab === 'home' && <>
+        {finance === 'not-configured' && <Form title="إعداد الاشتراك (مرة واحدة)" submit="حفظ" onSubmit={async (f) => {
+          const fee = parseMoney(String(f.get('fee')));
+          if (!fee) return 'أدخل قيمة صحيحة.';
+          await saveSettings(db, uid, String(f.get('start')), fee);
+          await generateSubscriptions(db, apartments.map((a) => a.id));
+          await reload();
+        }}>
+          <label>شهر البداية<input name="start" type="month" required /></label>
+          <label>الاشتراك الشهري (جنيه)<input name="fee" inputMode="decimal" required /></label>
+        </Form>}
+        <Stats items={[
+          ['الأدوار', d.floors], ['الشقق', d.apartments],
+          ['شقق مدفوعة', count(d.paid)], ['شقق غير مدفوعة', count(d.unpaid)],
+          ['موقوف اشتراكها', d.suspended], ['إجمالي المستحقات', money(d.due)],
+          ['إجمالي الإيرادات', formatMoney(d.revenue)], ['المصروفات', formatMoney(d.expenses)],
+          ['صافي الرصيد', formatMoney(d.net)], ['طلبات دفع معلقة', pendingPay?.length ?? '—'],
+          ['إعفاءات السفر المسجلة', travelRecords.filter((r) => r.status === 'approved').length],
+        ]} />
+        {ready && <Report table={arrearsTable(ledger)} />}
+      </>}
+
+      {tab === 'apartments' && (managing ? <>
+        <button onClick={() => setManaging(false)}>رجوع للشقق</button>
+        <Manage data={data} reload={reload} />
+      </> : current ? <>
+        <button className="no-print" onClick={() => setSelected('')}>رجوع للشقق</button>
+        <p>المالك: {owner(current.ownerUid)}</p>
+        {statement ? <Report table={statementTable(current.number, statement)} /> : <p className="card">كشف الحساب غير متاح قبل إعداد النظام المالي.</p>}
+        <Report table={paymentsTable(current.number, ledger.payments.filter((p) => p.apartmentId === current.id), methodLabel)} />
+      </> : <>
+        <p><button className="primary" onClick={() => setManaging(true)}>إدارة الأدوار والشقق والملاك</button></p>
+        {groups.map((g) => (
+          <section className="card" key={g.key}>
+            <h2>{g.title}</h2>
+            <ul className="list">
+              {g.items.map((a) => <li key={a.id}>
+                <button className="row" onClick={() => setSelected(a.id)}><b>شقة {a.number}</b><span>{owner(a.ownerUid)}</span></button>
+              </li>)}
+              {!g.items.length && <li>لا توجد شقق.</li>}
+            </ul>
+          </section>
+        ))}
+        {!groups.length && <p>لا توجد أدوار أو شقق.</p>}
+      </>)}
+
+      {tab === 'record' && <>
+        {!ready ? <p className="card">تسجيل الدفعات غير متاح قبل إعداد النظام المالي.</p> :
+          <Form title="تسجيل دفعة نيابة عن المالك" submit="حفظ الدفعة" onSubmit={async (f) => {
+            const input = readPayment(f);
+            if (!input) return 'أدخل مبلغًا صحيحًا.';
+            await recordPayment(db, String(f.get('apartment')), uid, input);
+            await reload();
+          }}>
+            <label>الشقة<select name="apartment" required>
+              <option value="">اختر الشقة</option>
+              {apartments.map((a) => <option key={a.id} value={a.id}>{a.number} — {owner(a.ownerUid)}</option>)}
+            </select></label>
+            <p>يُسدد الأقدم أولًا.</p>
+            <PaymentFields includeProof={false} />
+          </Form>}
+        <Form title="تسجيل مصروف" submit="حفظ المصروف" onSubmit={async (f) => {
+          const amount = parseMoney(String(f.get('amount')));
+          const description = String(f.get('description')).trim();
+          const category = String(f.get('category')).trim();
+          if (!amount) return 'أدخل مبلغًا صحيحًا.';
+          if (!description || !category) return 'أدخل التصنيف والبيان.';
+          const invoice = f.get('invoice');
+          const invoicePath = invoice instanceof File && invoice.size > 0 ? await uploadInvoice(storage, invoice) : undefined;
+          await addExpense(db, uid, { name: description, description, category, amount, spentAt: String(f.get('date')), ...(invoicePath ? { invoicePath } : {}) });
+          await reload();
+        }}>
+          <label>التصنيف<input name="category" list="categories" required maxLength={60} /></label>
+          <datalist id="categories">{[...new Set(ledger.expenses.map((e) => (e as { category?: string }).category).filter(Boolean))].map((c) => <option key={c} value={c} />)}</datalist>
+          <label>البيان<input name="description" required maxLength={200} /></label>
+          <label>المبلغ (جنيه)<input name="amount" inputMode="decimal" required /></label>
+          <label>التاريخ<input name="date" type="date" max={today()} defaultValue={today()} required /></label>
+          <label>صورة الفاتورة (اختياري)<input name="invoice" type="file" accept="image/*" /></label>
+        </Form>
+        <section className="card">
+          <h2>سجل المصروفات والفواتير</h2>
+          <ul className="list">
+            {[...ledger.expenses].sort((a, b) => b.spentAt.localeCompare(a.spentAt)).map((e, i) => {
+              const reversalOf = (e as typeof e & { reversalOf?: string }).reversalOf;
+              const alreadyReversed = ledger.expenses.some((x) => (x as typeof x & { reversalOf?: string }).reversalOf === e.id);
+              return <li key={i}>
+                <span>{e.spentAt} · {e.category} · {e.description} · {formatMoney(e.amount)}</span>
+                {e.invoicePath && <ProofPreview path={e.invoicePath} label="عرض صورة الفاتورة" />}
+                {!reversalOf && !alreadyReversed && <Form title="تصحيح المصروف (قيد عكسي)" submit="عكس المصروف" onSubmit={async (f) => {
+                  const reason = String(f.get('reason')).trim();
+                  if (!reason) return 'اكتب سبب التصحيح.';
+                  await reverseExpense(db, e.id, uid, reason);
+                  await reload();
+                }}>
+                  <label>سبب التصحيح<input name="reason" required maxLength={300} /></label>
+                </Form>}
+                {reversalOf && <small>قيد عكسي للمصروف الأصلي.</small>}
+              </li>;
+            })}
+            {!ledger.expenses.length && <li>لا توجد مصروفات مسجلة.</li>}
+          </ul>
+        </section>
+        <section className="card">
+          <h2>سجل الدفعات وتصحيحها</h2>
+          <ul className="list">
+            {[...ledger.payments].sort((a, b) => b.paidAt.localeCompare(a.paidAt)).map((p) => {
+              const reversalOf = (p as typeof p & { reversalOf?: string }).reversalOf;
+              const alreadyReversed = ledger.payments.some((x) => (x as typeof x & { reversalOf?: string }).reversalOf === p.id);
+              return <li key={p.id}>
+                <span>شقة {number(p.apartmentId)} · {p.paidAt} · {formatMoney(p.amount)} {p.reference ? `· ${p.reference}` : ''}</span>
+                {p.proofPath && <ProofPreview path={p.proofPath} />}
+                {!reversalOf && !alreadyReversed && <Form title="تصحيح الدفعة (قيد عكسي)" submit="عكس الدفعة" onSubmit={async (f) => {
+                  const reason = String(f.get('reason')).trim();
+                  if (!reason) return 'اكتب سبب التصحيح.';
+                  await reversePayment(db, p.id, uid, reason);
+                  await reload();
+                }}>
+                  <label>سبب التصحيح<input name="reason" required maxLength={300} /></label>
+                </Form>}
+                {reversalOf && <small>قيد عكسي للدفعة الأصلية.</small>}
+              </li>;
+            })}
+            {!ledger.payments.length && <li>لا توجد دفعات مسجلة.</li>}
+          </ul>
+        </section>
+      </>}
+
+      {tab === 'requests' && <>
+        <section className="card">
+          <h2>طلبات الدفع المعلقة</h2>
+          {!pendingPay ? <p>طلبات تأكيد الدفع غير مفعّلة بعد.</p> : !pendingPay.length ? <p>لا توجد طلبات.</p> :
+            <ul className="list">{pendingPay.map((r) => (
+              <Decide key={r.id} months={statements(ledger).get(r.apartmentId)?.lines.filter((line) => line.outstanding > 0).map((line) => ({ period: line.period, outstanding: line.outstanding }))} run={async (s, reason, selected) => {
+                await (s === 'approved' ? approvePayment(db, r.id, uid, selected) : rejectPayment(db, r.id, uid, reason));
+                await reload();
+              }}>
+                شقة {number(r.apartmentId)} — {formatMoney(r.amount)} — {r.paidAt} — {methodLabel[r.method]} {r.reference && <bdi>{r.reference}</bdi>} {r.proofPath && <ProofPreview path={r.proofPath} />}
+              </Decide>))}</ul>}
+        </section>
+        <section className="card">
+          <h2>تسجيل إعفاء سفر</h2>
+          <Form title="إعفاء شقة من الاشتراك بسبب السفر" submit="تسجيل الإعفاء" onSubmit={async (f) => {
+            const apartmentId = String(f.get('apartment'));
+            const apartment = apartments.find((x) => x.id === apartmentId);
+            if (!apartment?.ownerUid) return 'اختر شقة مرتبطة بمالك.';
+            const from = String(f.get('from'));
+            const to = String(f.get('to'));
+            if (!from || !to || to < from) return 'راجع فترة الإعفاء.';
+            await recordExemption(db, uid, apartmentId, apartment.ownerUid, from, to);
+            await reload();
+          }}>
+            <label>الشقة<select name="apartment" required>
+              <option value="">اختر شقة</option>
+              {apartments.filter((a) => a.ownerUid).map((a) => <option key={a.id} value={a.id}>{a.number} — {owner(a.ownerUid)}</option>)}
+            </select></label>
+            <label>من شهر<input name="from" type="month" required /></label>
+            <label>إلى شهر<input name="to" type="month" required /></label>
+          </Form>
+          <h2>الإعفاءات المسجلة</h2>
+          {!travelRecords.length && <p>لا توجد إعفاءات مسجلة.</p>}
+          <ul className="list">
+            {travelRecords.map((r) => (
+              <li key={r.id} className="request">
+                <span>شقة {number(r.apartmentId)}: من {r.fromDate.slice(0, 7)} إلى {r.toDate.slice(0, 7)}</span>
+                <b className={r.status}>{statusLabel[r.status]}</b>
+                {r.status === 'approved' && <>
+                  <Form title="تعديل فترة الإعفاء" submit="حفظ التعديل" onSubmit={async (f) => {
+                    const from = String(f.get('from'));
+                    const to = String(f.get('to'));
+                    if (!from || !to || to < from) return 'راجع فترة الإعفاء.';
+                    await changeExemption(db, r.id, uid, from, to);
+                    await reload();
+                  }}>
+                    <label>من شهر<input name="from" type="month" defaultValue={r.fromDate.slice(0, 7)} required /></label>
+                    <label>إلى شهر<input name="to" type="month" defaultValue={r.toDate.slice(0, 7)} required /></label>
+                  </Form>
+                  <Form title="إنهاء الإعفاء" submit="إنهاء" onSubmit={async (f) => {
+                    const lastPeriod = String(f.get('lastPeriod'));
+                    if (!lastPeriod) return 'حدد آخر شهر للإعفاء.';
+                    await endExemption(db, r.id, uid, lastPeriod);
+                    await reload();
+                  }}>
+                    <label>آخر شهر معفى<input name="lastPeriod" type="month" max={r.toDate.slice(0, 7)} required /></label>
+                  </Form>
+                </>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      </>}
+
+      {tab === 'reports' && <>
+        <div className="card no-print">
+          <label>نوع التقرير<select value={kind} onChange={(e) => setKind(e.target.value as keyof typeof reportKinds)}>
+            {Object.entries(reportKinds).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select></label>
+          {kind !== 'arrears' && <label>{kind === 'annual' ? 'أي شهر من السنة' : 'الشهر'}
+            <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+          </label>}
+        </div>
+        {kind === 'arrears' && !ready ? <p className="card">تقرير المتأخرات غير متاح قبل إعداد النظام المالي.</p> : <Report table={table()} />}
+      </>}
+    </>
+  );
+}
