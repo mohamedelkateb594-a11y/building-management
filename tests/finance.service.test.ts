@@ -64,11 +64,14 @@ test('direct advance payment and totals', async () => {
   expect(await finance.getTotals(db('admin'))).toEqual({ revenue: 50_000, expenses: 12_000, net: 38_000 });
 });
 
-test('travel exemption: request, approve, end, and direct record', async () => {
-  const id = await finance.requestExemption(db('o1'), 'a1', 'o1', start, now);
+test('travel exemption is created and controlled by admin only', async () => {
+  await expect(finance.requestExemption(db('o1'), 'a1', 'o1', start, now)).rejects.toThrow();
   expect(await due()).toBe(30_000);
-  await finance.decideExemption(db('admin'), id, 'admin', 'approved');
+  await finance.recordExemption(db('admin'), 'admin', 'a1', 'o1', start, now);
   expect(await due()).toBe(0);
+  const { getDocs, collection, query, where } = await import('firebase/firestore');
+  const records = await getDocs(query(collection(db('admin'), 'travelRequests'), where('apartmentId', '==', 'a1')));
+  const id = records.docs[0].id;
   await finance.endExemption(db('admin'), id, 'admin', start);
   expect(await due()).toBe(20_000);
   await finance.recordExemption(db('admin'), 'admin', 'a1', 'o1', now, now);
