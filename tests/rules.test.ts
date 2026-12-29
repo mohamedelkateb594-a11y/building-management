@@ -87,3 +87,12 @@ test('owner adds a proof image to own apartment only, without replacing it', asy
   await assertSucceeds(uploadString(ref(st('o1'), `apartments/a1/${name}`), 'x', 'raw', image));
   await assertFails(uploadString(ref(st('o1'), `apartments/a1/${name}`), 'z', 'raw', image));
 });
+
+test('admins can manage invoices across apartments; owners cannot read other apartments or upload non-images', async () => {
+  const admin = st('admin');
+  const owner = st('o1');
+  await assertSucceeds(getBytes(ref(admin, 'apartments/a2/x.txt')));
+  await assertFails(getBytes(ref(owner, 'apartments/a2/x.txt')));
+  await assertSucceeds(uploadString(ref(admin, 'apartments/a2/invoice.png'), 'invoice', 'raw', { contentType: 'image/png' }));
+  await assertFails(uploadString(ref(owner, 'apartments/a1/not-an-image.txt'), 'text', 'raw', { contentType: 'text/plain' }));
+});
