@@ -65,11 +65,11 @@ export default function Owner({ profile, uid }: { profile: UserProfile; uid: str
             </ul>
           </>}
         <section className="card">
-          <h2>حالة إعفاء السفر</h2>
+          <h2>حالة إعفاء الشقة الشاغرة</h2>
           <p>يمكنك طلب إعفاء لشهور كاملة. لا يتغير حسابك إلا بعد موافقة المسؤول.</p>
-          <Form title="طلب إعفاء بسبب السفر" submit="إرسال الطلب" onSubmit={async (f) => {
+          <Form title="طلب إعفاء لأن الشقة شاغرة" submit="إرسال الطلب" onSubmit={async (f) => {
             const from = String(f.get('from')), to = String(f.get('to'));
-            if (!from || !to || to < from) return 'راجع فترة السفر.';
+            if (!from || !to || to < from) return 'راجع فترة شغور الشقة.';
             await requestTravel(db, apartmentId, uid, from, to);
             await reload();
           }}>
@@ -78,7 +78,7 @@ export default function Owner({ profile, uid }: { profile: UserProfile; uid: str
           </Form>
           <ul className="list">
             {data.travel.map((r) => <li key={r.id}><span>من {r.fromDate.slice(0, 7)} إلى {r.toDate.slice(0, 7)}{r.rejectReason ? ` — ${r.rejectReason}` : ''}</span><b className={r.status}>{statusLabel[r.status]}</b></li>)}
-            {!data.travel.length && <li>لا يوجد إعفاء سفر مسجل لشقتك.</li>}
+            {!data.travel.length && <li>لا يوجد إعفاء شقة شاغرة مسجل لشقتك.</li>}
           </ul>
         </section>
       </>}
