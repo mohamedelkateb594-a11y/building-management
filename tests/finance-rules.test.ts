@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, test } from 'vitest';
 import { assertFails, assertSucceeds, initializeTestEnvironment, RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, setDoc, writeBatch } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, setDoc, writeBatch } from 'firebase/firestore';
 
 let env: RulesTestEnvironment;
 const db = (uid: string) => env.authenticatedContext(uid).firestore() as any;
@@ -21,6 +21,8 @@ beforeEach(async () => {
     await setDoc(doc(d, 'users/o1'), { name: '1', role: 'owner', apartmentId: 'a1' });
     await setDoc(doc(d, 'users/o2'), { name: '2', role: 'owner', apartmentId: 'a2' });
     await setDoc(doc(d, 'payments/p1'), { apartmentId: 'a1', amount: 100 });
+    await setDoc(doc(d, 'expenses/e1'), { description: 'Elevator maintenance', amount: 500 });
+    await setDoc(doc(d, 'expenseCategories/c1'), { name: 'Maintenance' });
   });
 });
 
@@ -44,9 +46,25 @@ test('financial records are protected', async () => {
   await assertSucceeds(setDoc(doc(db('admin'), 'travelRequests/t1'), { apartmentId: 'a1', ownerUid: 'o1', status: 'approved' }));
 });
 
-test('owner travel dates must be valid and ordered', async () => {
-  const r = { apartmentId: 'a1', ownerUid: 'o1', status: 'pending' };
-  const d = db('o1');
-  await assertFails(setDoc(doc(d, 'travelRequests/bad'), { ...r, fromDate: 'x', toDate: 'y' }));
-  await assertFails(setDoc(doc(d, 'travelRequests/rev'), { ...r, fromDate: '2027-02-01', toDate: '2027-01-01' }));
+test('all owners can read building expenses and categories but cannot manage them', async () => {
+  await assertSucceeds(getDoc(doc(db('o1'), 'expenses/e1')));
+  await assertFails(setDoc(doc(db('o1'), 'expenses/e2'), { description: 'x', amount: 1 }));
+  await assertSucceeds(setDoc(doc(db('admin'), 'expenses/e2'), { description: 'x', amount: 1 }));
+  await assertSucceeds(getDoc(doc(db('o2'), 'expenses/e1')));
+  await assertSucceeds(getDoc(doc(db('o2'), 'expenseCategories/c1')));
+  await assertFails(setDoc(doc(db('o2'), 'expenseCategories/c2'), { name: 'x' }));
+});
+
+test('travel exemptions are admin-controlled only', async () => {
+  const owner = db('o1');
+  await assertFails(setDoc(doc(owner, 'travelRequests/owner-created'), {
+    apartmentId: 'a1', ownerUid: 'o1', status: 'pending', fromDate: '2027-01-01', toDate: '2027-02-01',
+  }));
+  await assertSucceeds(setDoc(doc(db('admin'), 'travelRequests/admin-created'), {
+    apartmentId: 'a1', ownerUid: 'o1', status: 'approved', fromDate: '2027-01-01', toDate: '2027-02-28',
+  }));
+  await assertSucceeds(getDoc(doc(owner, 'travelRequests/admin-created')));
+  await assertFails(setDoc(doc(owner, 'travelRequests/admin-edited'), {
+    apartmentId: 'a1', ownerUid: 'o1', status: 'approved', fromDate: '2027-01-01', toDate: '2027-02-28',
+  }));
 });

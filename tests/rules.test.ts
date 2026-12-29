@@ -26,6 +26,7 @@ beforeEach(async () => {
       await setDoc(doc(d, `users/o${n}`), { name: n, role: 'owner', apartmentId: `a${n}` });
       await setDoc(doc(d, `apartments/a${n}`), { floorId: 'f1', number: n, ownerUid: `o${n}` });
       await setDoc(doc(d, `payments/p${n}`), { apartmentId: `a${n}`, amount: 100 });
+      await setDoc(doc(d, `expenses/e${n}`), { description: 'مصروف', category: 'نظافة', amount: 500, spentAt: '2026-12-01' });
       await uploadString(ref(c.storage() as any, `apartments/a${n}/x.txt`), 'x');
     }
   });
@@ -46,6 +47,19 @@ test('owner cannot change apartment, role or payments', async () => {
   await assertFails(updateDoc(doc(d, 'users/o1'), { apartmentId: 'a2' }));
   await assertFails(updateDoc(doc(d, 'users/o1'), { role: 'admin' }));
   await assertFails(updateDoc(doc(d, 'payments/p1'), { amount: 0 }));
+});
+
+test('all owners can read shared building expenses, but only admins can write', async () => {
+  const owner = db('o1');
+  const admin = db('admin');
+  const rows = await assertSucceeds(getDocs(collection(owner, 'expenses')));
+  if (rows.size !== 2) throw new Error('owners should see all building expenses');
+  await assertFails(setDoc(doc(owner, 'expenses/owner-added'), {
+    description: 'غير مصرح', category: 'أخرى', amount: 100, spentAt: '2026-12-01',
+  }));
+  await assertSucceeds(setDoc(doc(admin, 'expenses/admin-added'), {
+    description: 'مسموح', category: 'نظافة', amount: 100, spentAt: '2026-12-01',
+  }));
 });
 
 test('travel exemptions are admin-controlled and owners read only their apartment', async () => {
