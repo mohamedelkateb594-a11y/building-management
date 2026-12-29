@@ -26,6 +26,7 @@ beforeEach(async () => {
       await setDoc(doc(d, `users/o${n}`), { name: n, role: 'owner', apartmentId: `a${n}` });
       await setDoc(doc(d, `apartments/a${n}`), { floorId: 'f1', number: n, ownerUid: `o${n}` });
       await setDoc(doc(d, `payments/p${n}`), { apartmentId: `a${n}`, amount: 100 });
+      await setDoc(doc(d, `expenses/e${n}`), { description: 'مصروف', category: 'نظافة', amount: 500, spentAt: '2026-12-01' });
       await uploadString(ref(c.storage() as any, `apartments/a${n}/x.txt`), 'x');
     }
   });
@@ -46,6 +47,19 @@ test('owner cannot change apartment, role or payments', async () => {
   await assertFails(updateDoc(doc(d, 'users/o1'), { apartmentId: 'a2' }));
   await assertFails(updateDoc(doc(d, 'users/o1'), { role: 'admin' }));
   await assertFails(updateDoc(doc(d, 'payments/p1'), { amount: 0 }));
+});
+
+test('all owners can read shared building expenses, but only admins can write', async () => {
+  const owner = db('o1');
+  const admin = db('admin');
+  const rows = await assertSucceeds(getDocs(collection(owner, 'expenses')));
+  if (rows.size !== 2) throw new Error('owners should see all building expenses');
+  await assertFails(setDoc(doc(owner, 'expenses/owner-added'), {
+    description: 'غير مصرح', category: 'أخرى', amount: 100, spentAt: '2026-12-01',
+  }));
+  await assertSucceeds(setDoc(doc(admin, 'expenses/admin-added'), {
+    description: 'مسموح', category: 'نظافة', amount: 100, spentAt: '2026-12-01',
+  }));
 });
 
 test('travel exemptions are admin-controlled and owners read only their apartment', async () => {
@@ -86,4 +100,14 @@ test('owner adds a proof image to own apartment only, without replacing it', asy
   await assertFails(uploadString(ref(st('o1'), `apartments/a2/${name}`), 'x', 'raw', image));
   await assertSucceeds(uploadString(ref(st('o1'), `apartments/a1/${name}`), 'x', 'raw', image));
   await assertFails(uploadString(ref(st('o1'), `apartments/a1/${name}`), 'z', 'raw', image));
+});
+
+
+test('admins can manage invoices across apartments; owners cannot read other apartments or upload non-images', async () => {
+  const admin = st('admin');
+  const owner = st('o1');
+  await assertSucceeds(getBytes(ref(admin, 'apartments/a2/x.txt')));
+  await assertFails(getBytes(ref(owner, 'apartments/a2/x.txt')));
+  await assertSucceeds(uploadString(ref(admin, 'apartments/a2/invoice.png'), 'invoice', 'raw', { contentType: 'image/png' }));
+  await assertFails(uploadString(ref(owner, 'apartments/a1/not-an-image.txt'), 'text', 'raw', { contentType: 'text/plain' }));
 });
