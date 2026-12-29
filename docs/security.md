@@ -16,3 +16,12 @@
 - المالك الجديد يرى دفعات الشقة السابقة، لأنها مسجلة باسم الشقة.
 - لا يوجد App Check أو حد لعدد الطلبات.
 - Passkeys غير منفذة.
+
+## تفعيل حساب المسؤول الأول
+
+بعد إنشاء حساب المسؤول في Firebase Authentication، أنشئ مستندًا يدويًا من Firebase Console في Firestore:
+- Collection: `users`
+- Document ID: نفس UID الظاهر لحساب المسؤول في Authentication
+- Fields: `name` (string)، `role` (string = `admin`)، `apartmentId` (null)
+
+يجب إنشاء المستند من Firebase Console بصلاحيات المشروع؛ قواعد Firestore تمنع المستخدم من منح نفسه دور المسؤول. لا تنشئ حسابًا إداريًا إضافيًا من واجهة التطبيق.
