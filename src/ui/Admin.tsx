@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { db } from '../firebase';
-import { addExpense, approvePayment, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings } from '../finance/service';
+import { addExpense, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings } from '../finance/service';
 import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad } from './components';
 import { loadAdmin } from './data';
 import { errorText, formatMoney, methodLabel, parseMoney, statusLabel, today } from './format';
@@ -11,17 +11,20 @@ import type { TravelRequest } from '../models';
 const tabs = { home: 'الرئيسية', apartments: 'الشقق', record: 'تسجيل', requests: 'الطلبات', reports: 'التقارير' };
 const reportKinds = { monthly: 'شهري', annual: 'سنوي', revenue: 'الإيرادات', expenses: 'المصروفات', arrears: 'المتأخرات' };
 
-function Decide({ children, run }: { children: ReactNode; run: (s: 'approved' | 'rejected') => Promise<unknown> }) {
+function Decide({ children, run }: { children: ReactNode; run: (s: 'approved' | 'rejected', reason: string) => Promise<unknown> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [reason, setReason] = useState('');
   const go = async (s: 'approved' | 'rejected') => {
+    if (s === 'rejected' && !reason.trim()) { setError('اكتب سبب الرفض أولاً.'); return; }
     setBusy(true); setError('');
-    try { await run(s); } catch (e) { setError(errorText(e)); }
+    try { await run(s, reason.trim()); } catch (e) { setError(errorText(e)); }
     setBusy(false);
   };
   return (
     <li className="request">
       <span>{children}</span>
+      <label>سبب الرفض (مطلوب عند الرفض)<textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></label>
       <div className="actions">
         <button className="primary" disabled={busy} onClick={() => go('approved')}>قبول</button>
         <button disabled={busy} onClick={() => go('rejected')}>رفض</button>
@@ -156,7 +159,7 @@ export default function Admin({ uid }: { uid: string }) {
           {!pendingPay ? <p>طلبات تأكيد الدفع غير مفعّلة بعد.</p> : !pendingPay.length ? <p>لا توجد طلبات.</p> :
             <ul className="list">{pendingPay.map((r) => (
               <Decide key={r.id} run={async (s) => {
-                await (s === 'approved' ? approvePayment(db, r.id, uid) : rejectPayment(db, r.id, uid));
+                await (s === 'approved' ? approvePayment(db, r.id, uid) : rejectPayment(db, r.id, uid, reason));
                 await reload();
               }}>
                 شقة {number(r.apartmentId)} — {formatMoney(r.amount)} — {r.paidAt} — {methodLabel[r.method]} {r.reference && <bdi>{r.reference}</bdi>}
@@ -185,7 +188,31 @@ export default function Admin({ uid }: { uid: string }) {
           {!travelRecords.length && <p>لا توجد إعفاءات مسجلة.</p>}
           <ul className="list">
             {travelRecords.map((r) => (
-              <li key={r.id}><span>شقة {number(r.apartmentId)}: من {r.fromDate.slice(0, 7)} إلى {r.toDate.slice(0, 7)}</span><b className={r.status}>{statusLabel[r.status]}</b></li>))}
+              <li key={r.id} className="request">
+                <span>شقة {number(r.apartmentId)}: من {r.fromDate.slice(0, 7)} إلى {r.toDate.slice(0, 7)}</span>
+                <b className={r.status}>{statusLabel[r.status]}</b>
+                {r.status === 'approved' && <>
+                  <Form title="تعديل فترة الإعفاء" submit="حفظ التعديل" onSubmit={async (f) => {
+                    const from = String(f.get('from'));
+                    const to = String(f.get('to'));
+                    if (!from || !to || to < from) return 'راجع فترة الإعفاء.';
+                    await changeExemption(db, r.id, uid, from, to);
+                    await reload();
+                  }}>
+                    <label>من شهر<input name="from" type="month" defaultValue={r.fromDate.slice(0, 7)} required /></label>
+                    <label>إلى شهر<input name="to" type="month" defaultValue={r.toDate.slice(0, 7)} required /></label>
+                  </Form>
+                  <Form title="إنهاء الإعفاء" submit="إنهاء" onSubmit={async (f) => {
+                    const lastPeriod = String(f.get('lastPeriod'));
+                    if (!lastPeriod) return 'حدد آخر شهر للإعفاء.';
+                    await endExemption(db, r.id, uid, lastPeriod);
+                    await reload();
+                  }}>
+                    <label>آخر شهر معفى<input name="lastPeriod" type="month" max={r.toDate.slice(0, 7)} required /></label>
+                  </Form>
+                </>}
+              </li>
+            ))}
           </ul>
         </section>
       </>}
