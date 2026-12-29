@@ -6,6 +6,7 @@ import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad
 import { loadAdmin } from './data';
 import { errorText, formatMoney, methodLabel, parseMoney, statusLabel, today } from './format';
 import Manage from './Manage';
+import JoinRequests from './JoinRequests';
 import { annualTable, arrearsTable, byNumber, dashboard, expenseTable, monthlyTable, paymentsTable, revenueTable, statements, statementTable, type WithId } from './reports';
 import type { TravelRequest } from '../models';
 
@@ -215,6 +216,7 @@ export default function Admin({ uid }: { uid: string }) {
       </>}
 
       {tab === 'requests' && <>
+        <JoinRequests />
         <section className="card">
           <h2>طلبات الدفع المعلقة</h2>
           {!pendingPay ? <p>طلبات تأكيد الدفع غير مفعّلة بعد.</p> : !pendingPay.length ? <p>لا توجد طلبات.</p> :

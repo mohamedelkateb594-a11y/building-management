@@ -2,8 +2,8 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
-    function isAdmin() { return request.auth != null && (me().get('role', '') == 'admin' || me().get('Role', '') == 'admin'); }
-    function isOwner() { return request.auth != null && (me().get('role', '') == 'owner' || me().get('Role', '') == 'owner'); }
+    function isAdmin() { return request.auth != null && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && (me().get('role', '') == 'admin' || me().get('Role', '') == 'admin'); }
+    function isOwner() { return request.auth != null && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && (me().get('role', '') == 'owner' || me().get('Role', '') == 'owner'); }
     function isMine() { return isOwner() && resource.data.apartmentId == me().apartmentId; }
     function isOwnNew() {
       return isOwner() && request.resource.data.apartmentId == me().apartmentId
@@ -43,10 +43,94 @@ service cloud.firestore {
           || !existsAfter(/databases/$(database)/documents/users/$(old))
           || userAfter(old).apartmentId != id;
       }
-      allow read: if isAdmin() || (request.auth != null && resource.data.ownerUid == request.auth.uid);
+      allow get: if isAdmin() || (isOwner() && resource.data.ownerUid == request.auth.uid);
+      allow list: if isAdmin() || (request.auth != null && resource.data.ownerUid == null);
       allow create: if isAdmin() && linked();
       allow update: if isAdmin() && linked() && oldReleased();
       allow delete: if isAdmin() && resource.data.ownerUid == null;
+    }
+
+    match /joinRequests/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if request.auth != null && request.auth.uid == uid
+        && !exists(/databases/$(database)/documents/users/$(uid))
+        && request.resource.data.keys().hasOnly(['name', 'phone', 'email', 'apartmentId', 'status'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+        && request.resource.data.phone is string && request.resource.data.phone.matches('^[+0-9 -]{8,20}
+      allow read: if isAdmin() || isOwner();
+      allow write: if isAdmin();
+    }
+    match /floors/{id} {
+      allow read: if isAdmin() || isOwner();
+      allow write: if isAdmin();
+    }
+    match /financeSettings/{id} {
+      allow read: if isAdmin() || isOwner();
+      allow write: if isAdmin();
+    }
+    match /subscriptions/{id} {
+      allow read: if isAdmin() || isMine();
+      allow create, update: if isAdmin();
+    }
+    // Payments are immutable once recorded.
+    match /payments/{id} {
+      allow read: if isAdmin() || isMine();
+      allow create: if isAdmin();
+    }
+    match /paymentRequests/{id} {
+      allow read: if isAdmin() || (isMine() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isOwnNew()
+        && request.resource.data.keys().hasOnly(['apartmentId', 'ownerUid', 'status', 'amount', 'paidAt', 'method', 'reference', 'proofPath'])
+        && request.resource.data.amount is int && request.resource.data.amount > 0
+        && isDate(request.resource.data.paidAt)
+        && request.resource.data.method in ['cash', 'vodafone_cash', 'instapay']
+        && (!('proofPath' in request.resource.data)
+          || request.resource.data.proofPath.matches('^apartments/' + me().apartmentId + '/[^/]+$'));
+      allow update: if isAdmin();
+    }
+    // Duplicate operation-number lock. Owners may only add one together with their new request.
+    match /transactionRefs/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin() || (isOwner()
+        && !exists(/databases/$(database)/documents/paymentRequests/$(request.resource.data.requestId))
+        && getAfter(/databases/$(database)/documents/paymentRequests/$(request.resource.data.requestId)).data.ownerUid == request.auth.uid);
+    }
+    match /financeAccounts/{id} {
+      allow read, create, update: if isAdmin();
+    }
+    // Owners may view all building expenses and categories; only admins can manage them.
+    match /expenseCategories/{id} {
+      allow read: if isAdmin() || isOwner();
+      allow create, update, delete: if isAdmin();
+    }
+    match /financialLog/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.byUid == request.auth.uid;
+    }
+    match /expenses/{id} {
+      allow read: if isAdmin() || isOwner();
+      allow create, update: if isAdmin();
+    }
+    // Travel exemptions are exclusively administered by the building admin.
+    // Owners can see their own apartment's recorded exemption status, but cannot submit or decide it.
+    match /travelRequests/{id} {
+      allow read: if isAdmin() || (isMine() && resource.data.ownerUid == request.auth.uid);
+      allow create, update, delete: if isAdmin();
+    }
+  }
+})
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.apartmentId is string
+        && request.resource.data.status == 'pending'
+        && get(/databases/$(database)/documents/apartments/$(request.resource.data.apartmentId)).data.ownerUid == null;
+      allow update: if isAdmin() && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reason'])
+        && (request.resource.data.status == 'rejected'
+          || (request.resource.data.status == 'approved'
+            && userAfter(uid).role == 'owner'
+            && userAfter(uid).apartmentId == resource.data.apartmentId
+            && aptAfter(resource.data.apartmentId).ownerUid == uid));
     }
 
     match /building/{id} {

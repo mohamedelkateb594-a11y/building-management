@@ -5,6 +5,8 @@ import { auth, db } from './firebase';
 import type { UserProfile } from './models';
 import Admin from './ui/Admin';
 import Owner from './ui/Owner';
+import Join from './ui/Join';
+import { createUserWithEmailAndPassword } from 'firebase/auth';
 
 export default function App() {
   const [user, setUser] = useState<User | null>();
@@ -14,10 +16,12 @@ export default function App() {
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [debugInfo, setDebugInfo] = useState('');
+  const [register, setRegister] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => onAuthStateChanged(auth, async (u) => {
-    setUser(u); setProfile(undefined); setError(''); setDebugInfo('');
-    if (!u) return;
+    setUser(u); setProfile(undefined); setError(''); setDebugInfo(''); setLoaded(false);
+    if (!u) { setLoaded(true); return; }
     try {
       const userDoc = doc(db, 'users', u.uid);
       const snap = await getDoc(userDoc);
@@ -43,19 +47,22 @@ export default function App() {
         }
       } else {
         setDebugInfo(`Firebase project: ${db.app.options.projectId} | Document path: users/${u.uid} | Document exists: false`);
-        setError('الحساب غير مفعّل. تواصل مع مسؤول العمارة.');
+        // Applicant has no approved profile yet.
       }
     } catch (e) {
       setDebugInfo(`Firebase project: ${db.app.options.projectId} | UID: ${u.uid} | Read error: ${e instanceof Error ? e.message : String(e)}`);
       setError('تعذر تحميل الحساب. افتح «تشخيص الحساب» لمعرفة تفاصيل القراءة.');
-    }
+    } finally { if (auth.currentUser?.uid === u.uid) setLoaded(true); }
   }), []);
 
   async function login(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setBusy(true); setError(''); setNotice('');
-    try { await signInWithEmailAndPassword(auth, String(f.get('email')), String(f.get('password'))); }
+    try {
+      if (register) await createUserWithEmailAndPassword(auth, String(f.get('email')).trim(), String(f.get('password')));
+      else await signInWithEmailAndPassword(auth, String(f.get('email')).trim(), String(f.get('password')));
+    }
     catch { setError('تعذر الدخول. تأكد من البريد وكلمة المرور والاتصال.'); }
     setBusy(false);
   }
@@ -82,17 +89,19 @@ export default function App() {
       <main>
         {profile && <p className="no-print">{profile.name} · {profile.role === 'admin' ? 'مسؤول' : 'مالك'}</p>}
         {error && <p role="alert">{error}</p>}
-        {debugInfo && <details className="no-print"><summary>تشخيص الحساب</summary><p dir="ltr">{debugInfo}</p></details>}
+        {debugInfo && (profile || error) && <details className="no-print"><summary>تشخيص الحساب</summary><p dir="ltr">{debugInfo}</p></details>}
         {notice && <p role="status">{notice}</p>}
         {!user && (
           <form className="card" onSubmit={login}>
-            <h2>تسجيل الدخول</h2>
+            <h2>{register ? 'إنشاء حساب مالك' : 'تسجيل الدخول'}</h2>
             <label>البريد الإلكتروني<input name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" dir="ltr" required /></label>
-            <label>كلمة المرور<input name="password" type="password" autoComplete="current-password" dir="ltr" required /></label>
-            <button className="primary" disabled={busy}>دخول</button>
+            <label>كلمة المرور<input name="password" type="password" autoComplete={register ? "new-password" : "current-password"} minLength={6} dir="ltr" required /></label>
+            <button className="primary" disabled={busy}>{register ? "إنشاء الحساب" : "دخول"}</button>
+            <button type="button" disabled={busy} onClick={() => { setRegister(!register); setError(""); setNotice(""); }}>{register ? "لدي حساب بالفعل" : "إنشاء حساب مالك جديد"}</button>
             <button type="button" disabled={busy} onClick={resetPassword}>نسيت كلمة المرور؟</button>
           </form>
         )}
+        {user && loaded && !profile && !error && <Join key={user.uid} uid={user.uid} email={user.email ?? ""} />}
         {user && profile?.role === 'admin' && <Admin key={user.uid} uid={user.uid} />}
         {user && profile?.role === 'owner' && (profile.apartmentId
           ? <Owner key={user.uid} profile={profile} uid={user.uid} />
