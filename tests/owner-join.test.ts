@@ -23,7 +23,7 @@ beforeEach(async () => {
 });
 test('applicant can request vacant apartment but cannot read private data or assign role', async () => {
   const d = db('new');
-  await assertSucceeds(getDocs(query(collection(d, 'apartments'), where('ownerUid', '==', null)));
+  await assertSucceeds(getDocs(query(collection(d, 'apartments'), where('ownerUid', '==', null))));
   await assertFails(getDocs(collection(d, 'apartments')));
   await assertFails(getDoc(doc(d, 'apartments/a2')));
   await assertFails(getDoc(doc(d, 'expenses/e1')));
