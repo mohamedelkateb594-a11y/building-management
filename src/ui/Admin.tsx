@@ -1,8 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { db, storage } from '../firebase';
-import { getDownloadURL, ref } from 'firebase/storage';
+import { db } from '../firebase';
 import { addExpense, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings } from '../finance/service';
-import { uploadInvoice } from '../finance/proof';
 import { reverseExpense, reversePayment } from '../finance/corrections';
 import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad } from './components';
 import { loadAdmin } from './data';
@@ -13,16 +11,6 @@ import type { TravelRequest } from '../models';
 
 const tabs = { home: 'الرئيسية', apartments: 'الشقق', record: 'تسجيل', requests: 'الطلبات', reports: 'التقارير' };
 const reportKinds = { monthly: 'شهري', annual: 'سنوي', revenue: 'الإيرادات', expenses: 'المصروفات', arrears: 'المتأخرات' };
-
-function ProofPreview({ path, label = 'عرض صورة إثبات الدفع' }: { path: string; label?: string }) {
-  const [url, setUrl] = useState('');
-  useEffect(() => {
-    let active = true;
-    void getDownloadURL(ref(storage, path)).then((value) => { if (active) setUrl(value); }).catch(() => {});
-    return () => { active = false; };
-  }, [path]);
-  return url ? <a href={url} target="_blank" rel="noreferrer">{label}</a> : <small>جارٍ تحميل صورة الإثبات…</small>;
-}
 
 function Decide({ children, months = [], run }: {
   children: ReactNode;
@@ -171,9 +159,7 @@ export default function Admin({ uid }: { uid: string }) {
           const category = String(f.get('category')).trim();
           if (!amount) return 'أدخل مبلغًا صحيحًا.';
           if (!description || !category) return 'أدخل التصنيف والبيان.';
-          const invoice = f.get('invoice');
-          const invoicePath = invoice instanceof File && invoice.size > 0 ? await uploadInvoice(storage, invoice) : undefined;
-          await addExpense(db, uid, { name: description, description, category, amount, spentAt: String(f.get('date')), ...(invoicePath ? { invoicePath } : {}) });
+          await addExpense(db, uid, { name: description, description, category, amount, spentAt: String(f.get('date')) });
           await reload();
         }}>
           <label>التصنيف<input name="category" list="categories" required maxLength={60} /></label>
@@ -181,7 +167,6 @@ export default function Admin({ uid }: { uid: string }) {
           <label>البيان<input name="description" required maxLength={200} /></label>
           <label>المبلغ (جنيه)<input name="amount" inputMode="decimal" required /></label>
           <label>التاريخ<input name="date" type="date" max={today()} defaultValue={today()} required /></label>
-          <label>صورة الفاتورة (اختياري)<input name="invoice" type="file" accept="image/*" /></label>
         </Form>
         <section className="card">
           <h2>سجل المصروفات والفواتير</h2>
@@ -191,7 +176,6 @@ export default function Admin({ uid }: { uid: string }) {
               const alreadyReversed = ledger.expenses.some((x) => (x as typeof x & { reversalOf?: string }).reversalOf === e.id);
               return <li key={i}>
                 <span>{e.spentAt} · {e.category} · {e.description} · {formatMoney(e.amount)}</span>
-                {e.invoicePath && <ProofPreview path={e.invoicePath} label="عرض صورة الفاتورة" />}
                 {!reversalOf && !alreadyReversed && <Form title="تصحيح المصروف (قيد عكسي)" submit="عكس المصروف" onSubmit={async (f) => {
                   const reason = String(f.get('reason')).trim();
                   if (!reason) return 'اكتب سبب التصحيح.';
@@ -214,7 +198,6 @@ export default function Admin({ uid }: { uid: string }) {
               const alreadyReversed = ledger.payments.some((x) => (x as typeof x & { reversalOf?: string }).reversalOf === p.id);
               return <li key={p.id}>
                 <span>شقة {number(p.apartmentId)} · {p.paidAt} · {formatMoney(p.amount)} {p.reference ? `· ${p.reference}` : ''}</span>
-                {p.proofPath && <ProofPreview path={p.proofPath} />}
                 {!reversalOf && !alreadyReversed && <Form title="تصحيح الدفعة (قيد عكسي)" submit="عكس الدفعة" onSubmit={async (f) => {
                   const reason = String(f.get('reason')).trim();
                   if (!reason) return 'اكتب سبب التصحيح.';
@@ -240,7 +223,7 @@ export default function Admin({ uid }: { uid: string }) {
                 await (s === 'approved' ? approvePayment(db, r.id, uid, selected) : rejectPayment(db, r.id, uid, reason));
                 await reload();
               }}>
-                شقة {number(r.apartmentId)} — {formatMoney(r.amount)} — {r.paidAt} — {methodLabel[r.method]} {r.reference && <bdi>{r.reference}</bdi>} {r.proofPath && <ProofPreview path={r.proofPath} />}
+                شقة {number(r.apartmentId)} — {formatMoney(r.amount)} — {r.paidAt} — {methodLabel[r.method]} {r.reference && <bdi>{r.reference}</bdi>}
               </Decide>))}</ul>}
         </section>
         <section className="card">
