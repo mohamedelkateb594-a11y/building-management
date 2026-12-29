@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { db, storage } from '../firebase';
 import { getDownloadURL, ref } from 'firebase/storage';
-import { addExpense, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings, uploadInvoice } from '../finance/service';
+import { addExpense, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings } from '../finance/service';
+import { uploadInvoice } from '../finance/proof';
 import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad } from './components';
 import { loadAdmin } from './data';
 import { errorText, formatMoney, methodLabel, parseMoney, statusLabel, today } from './format';
@@ -171,7 +172,7 @@ export default function Admin({ uid }: { uid: string }) {
           if (!description || !category) return 'أدخل التصنيف والبيان.';
           const invoice = f.get('invoice');
           const invoicePath = invoice instanceof File && invoice.size > 0 ? await uploadInvoice(storage, invoice) : undefined;
-          await addExpense(db, uid, { description, category, amount, spentAt: String(f.get('date')), ...(invoicePath ? { invoicePath } : {}) });
+          await addExpense(db, uid, { name: description, description, category, amount, spentAt: String(f.get('date')), ...(invoicePath ? { invoicePath } : {}) });
           await reload();
         }}>
           <label>التصنيف<input name="category" list="categories" required maxLength={60} /></label>
