@@ -92,7 +92,7 @@ export function Report({ table }: { table: Table }) {
 }
 
 /** Amount, date, method and operation number, shared by the owner request and the admin payment. */
-export function PaymentFields({ includeProof = true }: { includeProof?: boolean } = {}) {
+export function PaymentFields() {
   const [method, setMethod] = useState<PaymentMethod>('cash');
   return (<>
     <label>المبلغ (جنيه)<input name="amount" inputMode="decimal" required /></label>
