@@ -34,7 +34,7 @@
    - `role`: `admin`.
    - `apartmentId`: `null`.
 5. أضف GitHub Actions secret باسم `FIREBASE_SERVICE_ACCOUNT` يحتوي JSON حساب الخدمة، ولا ترفعه إلى المستودع أو تشاركه في المحادثات.
-6. بعد دمج التغييرات إلى `main`، شغّل Workflow باسم **Deploy Firebase** أو اتركه يعمل تلقائيًا عند push إلى `main`.
+6. بعد دمج جميع أجزاء التطبيق إلى `main`، شغّل Workflow باسم **Deploy Firebase** يدويًا من GitHub Actions.
 
 ## الأمان والقرارات
 - كل شقة مرتبطة بمالك واحد وحساب واحد فقط.
