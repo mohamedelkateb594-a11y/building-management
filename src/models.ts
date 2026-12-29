@@ -9,7 +9,7 @@ export interface Payment { apartmentId: string; subscriptionId: string; amount: 
 export interface Expense { description: string; amount: number; spentAt: string }
 export interface TravelRequest {
   apartmentId: string; ownerUid: string; fromDate: string; toDate: string;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'approved' | 'rejected'; rejectReason?: string;
 }
 export const COLLECTIONS = {
   building: 'building', floors: 'floors', apartments: 'apartments', users: 'users',
