@@ -1,6 +1,6 @@
 import type { AdminData } from './data';
 import { Form } from './components';
-import { addApartment, addFloor, createOwner, editApartment, editOwner } from './building';
+import { addApartment, addFloor, editApartment, editOwner } from './building';
 import { byNumber } from './reports';
 
 export default function Manage({ data, reload }: { data: AdminData; reload: () => Promise<void> }) {
@@ -42,21 +42,6 @@ export default function Manage({ data, reload }: { data: AdminData; reload: () =
             await editApartment(a.id, String(f.get('floor')), number); await reload();
           }}>{floorSelect(a.floorId)}<label>رقم الشقة<input name="number" defaultValue={a.number} required maxLength={10} /></label></Form>
         </details>)}
-      </details>
-
-      <details className="card"><summary>إنشاء حساب مالك</summary>
-        {!vacant.length ? <p>لا توجد شقة بدون مالك.</p> :
-          <Form title="مالك جديد" submit="إنشاء الحساب" onSubmit={async (f) => {
-            const name = String(f.get('name')).trim();
-            if (!name) return 'أدخل اسم المالك.';
-            await createOwner(name, String(f.get('email')), String(f.get('password')), String(f.get('apartment')));
-            await reload();
-          }}>
-            <label>الاسم<input name="name" required /></label>
-            <label>البريد الإلكتروني<input name="email" type="email" dir="ltr" autoComplete="off" required /></label>
-            <label>كلمة مرور مؤقتة<input name="password" type="password" dir="ltr" minLength={6} autoComplete="new-password" required /></label>
-            <label>الشقة<select name="apartment" required>{vacant.map((a) => <option key={a.id} value={a.id}>{a.number}</option>)}</select></label>
-          </Form>}
       </details>
 
       <details className="card"><summary>تعديل بيانات الملاك</summary>
