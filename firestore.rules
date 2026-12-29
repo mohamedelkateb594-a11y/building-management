@@ -5,6 +5,11 @@ service cloud.firestore {
     function isAdmin() { return request.auth != null && me().role == 'admin'; }
     function isOwner() { return request.auth != null && me().role == 'owner'; }
     function isMine() { return isOwner() && resource.data.apartmentId == me().apartmentId; }
+    function isOwnNew() {
+      return isOwner() && request.resource.data.apartmentId == me().apartmentId
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.status == 'pending';
+    }
     function userAfter(uid) { return getAfter(/databases/$(database)/documents/users/$(uid)).data; }
     function aptAfter(id) { return getAfter(/databases/$(database)/documents/apartments/$(id)).data; }
 
@@ -50,26 +55,54 @@ service cloud.firestore {
       allow read: if isAdmin() || isOwner();
       allow write: if isAdmin();
     }
-    match /subscriptions/{id} {
-      allow read: if isAdmin() || isMine();
+    match /financeSettings/{id} {
+      allow read: if isAdmin() || isOwner();
       allow write: if isAdmin();
     }
+    match /subscriptions/{id} {
+      allow read: if isAdmin() || isMine();
+      allow create, update: if isAdmin();
+    }
+    // Payments are immutable once recorded.
     match /payments/{id} {
       allow read: if isAdmin() || isMine();
-      allow write: if isAdmin();
+      allow create: if isAdmin();
+    }
+    match /paymentRequests/{id} {
+      allow read: if isAdmin() || (isMine() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isOwnNew()
+        && request.resource.data.keys().hasOnly(['apartmentId', 'ownerUid', 'status', 'amount', 'paidAt', 'method', 'reference', 'proofPath'])
+        && request.resource.data.amount is int && request.resource.data.amount > 0
+        && (!('proofPath' in request.resource.data)
+          || request.resource.data.proofPath.matches('^apartments/' + me().apartmentId + '/[^/]+$'));
+      allow update: if isAdmin();
+    }
+    // Duplicate operation-number lock. Owners may only add one together with their new request.
+    match /transactionRefs/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin() || (isOwner()
+        && !exists(/databases/$(database)/documents/paymentRequests/$(request.resource.data.requestId))
+        && getAfter(/databases/$(database)/documents/paymentRequests/$(request.resource.data.requestId)).data.ownerUid == request.auth.uid);
+    }
+    match /financeAccounts/{id} {
+      allow read, create, update: if isAdmin();
+    }
+    match /expenseCategories/{id} {
+      allow read, write: if isAdmin();
+    }
+    match /financialLog/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.byUid == request.auth.uid;
     }
     // Owner visibility of expenses is not specified yet: admin only.
     match /expenses/{id} {
-      allow read, write: if isAdmin();
+      allow read, create, update: if isAdmin();
     }
     match /travelRequests/{id} {
       allow read: if isAdmin() || (isMine() && resource.data.ownerUid == request.auth.uid);
-      allow create: if isOwner()
-        && request.resource.data.keys().hasOnly(['apartmentId', 'ownerUid', 'fromDate', 'toDate', 'status'])
-        && request.resource.data.apartmentId == me().apartmentId
-        && request.resource.data.ownerUid == request.auth.uid
-        && request.resource.data.status == 'pending';
-      allow update, delete: if isAdmin();
+      allow create: if isAdmin() || (isOwnNew()
+        && request.resource.data.keys().hasOnly(['apartmentId', 'ownerUid', 'fromDate', 'toDate', 'status']));
+      allow update: if isAdmin();
     }
   }
 }
