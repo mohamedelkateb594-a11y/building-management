@@ -42,13 +42,17 @@ export async function generateSubscriptions(db: Firestore, apartmentIds: string[
   for (const apartmentId of apartmentIds) {
     const have = new Set((await byApartment<Subscription>(db, COLLECTIONS.subscriptions, apartmentId)).map((s) => s.period));
     const missing = periods.filter((p) => !have.has(p));
-    for (let i = 0; i < missing.length; i += 400) {
-      const batch = writeBatch(db);
-      for (const period of missing.slice(i, i + 400)) {
-        batch.set(doc(db, COLLECTIONS.subscriptions, subscriptionId(apartmentId, period)),
-          { apartmentId, period, amount: settings.monthlyFee });
-      }
-      await batch.commit();
+    // Two admin sessions may generate the same month concurrently. Re-read inside
+    // the transaction so a retry never overwrites an already-created charge.
+    for (let i = 0; i < missing.length; i += 100) {
+      const chunk = missing.slice(i, i + 100);
+      await runTransaction(db, async (tx) => {
+        const refs = chunk.map(period => doc(db, COLLECTIONS.subscriptions, subscriptionId(apartmentId, period)));
+        const existing = await Promise.all(refs.map(ref => tx.get(ref)));
+        existing.forEach((snap, index) => {
+          if (!snap.exists()) tx.set(refs[index], { apartmentId, period: chunk[index], amount: settings.monthlyFee });
+        });
+      });
     }
   }
 }
@@ -240,4 +244,30 @@ export async function getTotals(db: Firestore) {
   const all = async (name: string) =>
     (await getDocsFromServer(collection(db, name))).docs.map((d) => d.data() as { amount: number });
   return totals(await all(COLLECTIONS.payments), await all(COLLECTIONS.expenses));
+}
+
+/** Submit a whole-month travel request. It has no financial effect until approved. */
+export async function requestTravel(db: Firestore, apartmentId: string, ownerUid: string, from: string, to: string) {
+  const dates = exemptionDates(from, to);
+  const ref = doc(collection(db, COLLECTIONS.travelRequests));
+  await setDoc(ref, { apartmentId, ownerUid, ...dates, status: 'pending' } satisfies TravelRequest);
+  return ref.id;
+}
+
+/** Only the admin can decide a pending request. Check the current owner and
+ * bump the account version so concurrent payment allocations cannot go stale. */
+export function decideTravel(db: Firestore, id: string, adminUid: string, status: 'approved' | 'rejected', reason = '') {
+  if (status === 'rejected' && !reason.trim()) throw new Error('reason-required');
+  return runTransaction(db, async (tx) => {
+    const ref = doc(db, COLLECTIONS.travelRequests, id);
+    const request = (await tx.get(ref)).data() as TravelRequest | undefined;
+    if (!request || request.status !== 'pending') throw new Error('request-not-pending');
+    const apartment = await tx.get(doc(db, COLLECTIONS.apartments, request.apartmentId));
+    if (!apartment.exists() || apartment.data().ownerUid !== request.ownerUid) throw new Error('owner-changed');
+    const account = doc(db, F.accounts, request.apartmentId);
+    const version = (await tx.get(account)).data()?.version ?? 0;
+    tx.update(ref, { status, ...(status === 'rejected' ? { rejectReason: reason.trim() } : {}) });
+    tx.set(account, { version: version + 1 });
+    log(db, tx, 'travel-' + status, adminUid, id, { apartmentId: request.apartmentId, reason: reason.trim() });
+  });
 }
