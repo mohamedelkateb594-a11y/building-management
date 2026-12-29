@@ -98,8 +98,9 @@ export default function Admin({ uid }: { uid: string }) {
           <Form title="الرصيد الافتتاحي" submit="حفظ الرصيد" onSubmit={async (f) => {
             const raw = String(f.get('balance')).trim();
             const negative = raw.startsWith('-');
-            const value = parseMoney(negative ? raw.slice(1) : raw);
-            if (!/^[-+]?(?:0+(?:\\.0{1,2})?|[1-9]\\d*(?:\\.\\d{1,2})?)$/.test(raw) || !Number.isSafeInteger(value ?? 0)) return 'أدخل رصيدًا صحيحًا.';
+            const magnitude = negative ? raw.slice(1) : raw;
+            const value = parseMoney(magnitude);
+            if (value === null && !/^0+(?:[.,٫]0{1,2})?$/.test(magnitude)) return 'أدخل رصيدًا صحيحًا.';
             await saveOpeningBalance(db, uid, (negative ? -1 : 1) * (value || 0)); await reload();
           }}>
             <p>الرصيد النقدي للعمارة عند بداية النظام، ويمكن تعديله لاحقًا. يقبل الصفر أو الرصيد السالب.</p>
