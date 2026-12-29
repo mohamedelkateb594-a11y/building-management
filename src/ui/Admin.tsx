@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { db } from '../firebase';
-import { addExpense, approvePayment, decideExemption, generateSubscriptions, recordPayment, rejectPayment, saveSettings } from '../finance/service';
+import { addExpense, approvePayment, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings } from '../finance/service';
 import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad } from './components';
 import { loadAdmin } from './data';
 import { errorText, formatMoney, methodLabel, parseMoney, statusLabel, today } from './format';
@@ -46,8 +46,7 @@ export default function Admin({ uid }: { uid: string }) {
   const owner = (id: string | null) => (id && ledger.ownerNames[id]) || 'بدون مالك';
   const apartments = [...ledger.apartments].sort(byNumber);
   const pendingPay = data.paymentRequests?.filter((r) => r.status === 'pending');
-  const pendingTravel = (ledger.requests as WithId<TravelRequest>[]).filter((r) => r.status === 'pending');
-  const decided = (ledger.requests as WithId<TravelRequest>[]).filter((r) => r.status !== 'pending');
+  const travelRecords = ledger.requests as WithId<TravelRequest>[];
   const current = apartments.find((a) => a.id === selected);
   const statement = current && statements(ledger).get(current.id);
   const floorIds = new Set(floors.map((f) => f.id));
@@ -90,7 +89,7 @@ export default function Admin({ uid }: { uid: string }) {
           ['موقوف اشتراكها', d.suspended], ['إجمالي المستحقات', money(d.due)],
           ['إجمالي الإيرادات', formatMoney(d.revenue)], ['المصروفات', formatMoney(d.expenses)],
           ['صافي الرصيد', formatMoney(d.net)], ['طلبات دفع معلقة', pendingPay?.length ?? '—'],
-          ['طلبات إيقاف معلقة', pendingTravel.length],
+          ['إعفاءات السفر المسجلة', travelRecords.filter((r) => r.status === 'approved').length],
         ]} />
         {ready && <Report table={arrearsTable(ledger)} />}
       </>}
@@ -164,14 +163,28 @@ export default function Admin({ uid }: { uid: string }) {
               </Decide>))}</ul>}
         </section>
         <section className="card">
-          <h2>طلبات إيقاف الاشتراك</h2>
-          {!ledger.requests.length && <p>لا توجد طلبات.</p>}
+          <h2>تسجيل إعفاء سفر</h2>
+          <Form title="إعفاء شقة من الاشتراك بسبب السفر" submit="تسجيل الإعفاء" onSubmit={async (f) => {
+            const apartmentId = String(f.get('apartment'));
+            const apartment = apartments.find((x) => x.id === apartmentId);
+            if (!apartment?.ownerUid) return 'اختر شقة مرتبطة بمالك.';
+            const from = String(f.get('from'));
+            const to = String(f.get('to'));
+            if (!from || !to || to < from) return 'راجع فترة الإعفاء.';
+            await recordExemption(db, uid, apartmentId, apartment.ownerUid, from + '-01', to + '-31');
+            await reload();
+          }}>
+            <label>الشقة<select name="apartment" required>
+              <option value="">اختر شقة</option>
+              {apartments.filter((a) => a.ownerUid).map((a) => <option key={a.id} value={a.id}>{a.number} — {owner(a.ownerUid)}</option>)}
+            </select></label>
+            <label>من شهر<input name="from" type="month" required /></label>
+            <label>إلى شهر<input name="to" type="month" required /></label>
+          </Form>
+          <h2>الإعفاءات المسجلة</h2>
+          {!travelRecords.length && <p>لا توجد إعفاءات مسجلة.</p>}
           <ul className="list">
-            {pendingTravel.map((r) => (
-              <Decide key={r.id} run={async (s) => { await decideExemption(db, r.id, uid, s); await reload(); }}>
-                شقة {number(r.apartmentId)}: من {r.fromDate.slice(0, 7)} إلى {r.toDate.slice(0, 7)}
-              </Decide>))}
-            {decided.map((r) => (
+            {travelRecords.map((r) => (
               <li key={r.id}><span>شقة {number(r.apartmentId)}: من {r.fromDate.slice(0, 7)} إلى {r.toDate.slice(0, 7)}</span><b className={r.status}>{statusLabel[r.status]}</b></li>))}
           </ul>
         </section>
