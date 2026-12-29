@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { db } from '../firebase';
-import { addExpense, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings } from '../finance/service';
+import { addExpense, decideTravel, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings } from '../finance/service';
 import { reverseExpense, reversePayment } from '../finance/corrections';
 import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad } from './components';
 import { loadAdmin } from './data';
@@ -227,6 +227,18 @@ export default function Admin({ uid }: { uid: string }) {
               </Decide>))}</ul>}
         </section>
         <section className="card">
+          <h2>طلبات إعفاء السفر المعلقة</h2>
+          {!travelRecords.some((r) => r.status === 'pending') && <p>لا توجد طلبات سفر معلقة.</p>}
+          <ul className="list">
+            {travelRecords.filter((r) => r.status === 'pending').map((r) => (
+              <Decide key={r.id} run={async (status, reason) => {
+                await decideTravel(db, r.id, uid, status, reason);
+                await reload();
+              }}>
+                شقة {number(r.apartmentId)} — من {r.fromDate.slice(0, 7)} إلى {r.toDate.slice(0, 7)}
+              </Decide>
+            ))}
+          </ul>
           <h2>تسجيل إعفاء سفر</h2>
           <Form title="إعفاء شقة من الاشتراك بسبب السفر" submit="تسجيل الإعفاء" onSubmit={async (f) => {
             const apartmentId = String(f.get('apartment'));

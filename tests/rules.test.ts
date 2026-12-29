@@ -66,7 +66,7 @@ test('travel exemptions are admin-controlled and owners read only their apartmen
   const owner = db('o1');
   const admin = db('admin');
   const r = { ownerUid: 'o1', fromDate: '2027-01-01', toDate: '2027-01-31', status: 'approved' };
-  await assertFails(setDoc(doc(owner, 'travelRequests/owner-created'), { ...r, apartmentId: 'a1' }));
+  await assertSucceeds(setDoc(doc(owner, 'travelRequests/owner-created'), { ...r, apartmentId: 'a1', status: 'pending' }));
   await assertSucceeds(setDoc(doc(admin, 'travelRequests/admin-created'), { ...r, apartmentId: 'a1' }));
   await assertSucceeds(getDoc(doc(owner, 'travelRequests/admin-created')));
   await assertFails(getDoc(doc(db('o2'), 'travelRequests/admin-created')));
