@@ -23,9 +23,6 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Check passkey backend syntax
-        run: npm run check:passkeys
-
       - name: Build app
         env:
           VITE_FIREBASE_API_KEY: "AIzaSyCCldyShiWcrFYXK8Bnn-vCOWBVoABnGTA"
@@ -44,4 +41,4 @@ jobs:
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
 
       - name: Deploy Hosting and security rules
-        run: npx firebase-tools deploy --project building-management-31291 --only hosting,firestore:rules,storage,functions
+        run: npx firebase-tools deploy --project building-management-31291 --only hosting,firestore:rules,storage
