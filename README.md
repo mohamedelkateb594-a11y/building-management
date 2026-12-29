@@ -1,39 +1,46 @@
 # إدارة العمارة
 
-## التشغيل
-`npm install` ثم انسخ `.env.example` إلى `.env.local` واملأ إعدادات Firebase، ثم `npm run dev`. الاختبارات: `npm test` (تحتاج Java 21).
+تطبيق ويب عربي RTL لإدارة عمارة سكنية، يعمل على الهاتف والكمبيوتر، ويستخدم Firebase Authentication وFirestore وStorage.
 
-في Firebase Console فعّل Email/Password وأنشئ Firestore. أنشئ أول مسؤول يدويًا: مستخدم في Authentication، ثم مستند `users/{uid}` به `name` و`role: "admin"` و`apartmentId: null`.
+## الوظائف
+- تسجيل دخول بالبريد الإلكتروني وكلمة المرور واستعادة كلمة المرور.
+- حساب مسؤول وحساب مالك واحد لكل شقة.
+- إدارة الأدوار والشقق وربط مالك واحد بكل شقة.
+- اشتراك شهري، إنشاء الاستحقاقات تلقائيًا، كشف حساب ومتأخرات.
+- طلبات دفع وإثباتات، واعتماد أو رفض الطلبات من المسؤول.
+- تسجيل دفعة مباشرة وتوزيعها على الأشهر المستحقة أو المختارة.
+- إعفاء السفر يسجله المسؤول فقط؛ المالك يرى حالة شقته ولا يطلب الإعفاء.
+- مصروفات العمارة ظاهرة لكل الملاك والمسؤول، وإدارتها للمسؤول فقط.
+- فواتير المصروفات وسجل الدفعات والمصروفات والتصحيح بقيود عكسية.
+- تقارير شهرية وسنوية وإيرادات ومصروفات ومتأخرات، مع تصدير PDF وExcel.
+- واجهة PWA قابلة للتثبيت ودعم RTL.
 
-## عقد الربط مع B وC (مسودة)
-- النماذج وأسماء المجموعات في `src/models.ts`. أي تغيير يمر عبر PR.
-- استعلامات المالك على الاشتراكات والدفعات يجب أن تتضمن `where('apartmentId','==',profile.apartmentId)`.
-- استعلام طلبات السفر يضيف أيضًا `where('ownerUid','==',uid)`.
-- ربط المالك بالشقة أو تغييره يتم في `writeBatch` واحدة تحدّث `users` و`apartments` معًا.
-- B: منطق الحسابات المالية. C: الواجهات والتقارير.
+## التشغيل المحلي
+1. انسخ `.env.example` إلى `.env.local` وأكمل إعدادات Firebase.
+2. نفّذ `npm install`.
+3. نفّذ `npm run dev`.
 
-## لم يكتمل
+الفحوص:
+- `npm run typecheck`
+- `npm run build`
+- `npm test` (يتطلب Java 21 لتشغيل Firebase Emulator).
 
-## ملف الفحوص `.github/workflows/ci.yml` (يضاف يدويًا)
-```yaml
-name: CI
-on:
-  pull_request:
-  push:
-    branches: [main]
-permissions:
-  contents: read
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
-      - run: npm install
-      - run: npm run typecheck
-      - run: npm run build
-      - run: npm test
-```
+## إعداد Firebase لأول مرة
+1. فعّل Email/Password في Firebase Authentication.
+2. أنشئ Firestore وStorage.
+3. أنشئ حساب المسؤول في Authentication.
+4. أنشئ مستند `users/{uid}` في Firestore، حيث UID هو UID حساب المسؤول، والحقول:
+   - `name`: اسم المسؤول.
+   - `role`: `admin`.
+   - `apartmentId`: `null`.
+5. أضف GitHub Actions secret باسم `FIREBASE_SERVICE_ACCOUNT` يحتوي JSON حساب الخدمة، ولا ترفعه إلى المستودع أو تشاركه في المحادثات.
+6. بعد دمج التغييرات إلى `main`، شغّل Workflow باسم **Deploy Firebase** أو اتركه يعمل تلقائيًا عند push إلى `main`.
+
+## الأمان والقرارات
+- كل شقة مرتبطة بمالك واحد وحساب واحد فقط.
+- لا تمنح عضوية Authentication وحدها صلاحية الوصول؛ يجب وجود مستند المستخدم المعتمد في Firestore.
+- المالك يقرأ بيانات شقته فقط، باستثناء مصروفات العمارة المشتركة.
+- إعفاء السفر قرار يسجله المسؤول فقط.
+- لا تحذف الدفعات أو المصروفات لتصحيحها؛ يُنشأ قيد عكسي موثق.
+- تسجيل الدخول حاليًا بالبريد وكلمة المرور؛ Passkey مؤجل.
+- راجع [قواعد الأمان](docs/security.md) و[عقد البيانات](docs/schema.md) و[النظام المالي](docs/finance.md).
