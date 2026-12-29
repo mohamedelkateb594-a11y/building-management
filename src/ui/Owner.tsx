@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Drawer } from './Tower';
 import { db } from '../firebase';
 import { requestPayment, requestTravel } from '../finance/service';
 import type { UserProfile } from '../models';
@@ -11,6 +12,8 @@ const tabs = { account: 'حسابي', statement: 'كشف الحساب', requests
 const unavailable = <p className="card" role="alert">بيانات الحساب المالي غير متاحة بعد. تواصل مع مسؤول العمارة.</p>;
 
 export default function Owner({ profile, uid }: { profile: UserProfile; uid: string }) {
+  const [menu,setMenu]=useState(false);
+  useEffect(()=>{const open=()=>setMenu(true);window.addEventListener('open-building-menu',open);return()=>window.removeEventListener('open-building-menu',open);},[]);
   const [tab, setTab] = useState<keyof typeof tabs>('account');
   const { data, failed, reload } = useLoad(() => loadOwner(profile, uid));
   if (!data) return <Loading failed={failed} retry={reload} />;
@@ -20,6 +23,7 @@ export default function Owner({ profile, uid }: { profile: UserProfile; uid: str
 
   return (
     <>
+      <Drawer open={menu} close={()=>setMenu(false)} items={[{label:'حسابي',action:()=>setTab('account')},{label:'كشف الحساب',action:()=>setTab('statement')},{label:'طلباتي',action:()=>setTab('requests')}]}/>
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {failed && <p role="alert">تعذر تحديث البيانات، المعروض قد يكون قديمًا.</p>}
       {tab === 'account' && <>
