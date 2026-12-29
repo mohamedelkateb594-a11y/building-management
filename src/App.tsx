@@ -4,11 +4,14 @@ import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import type { UserProfile } from './models';
 import Admin from './ui/Admin';
+import { useTowerName, Drawer } from './ui/Tower';
 import Owner from './ui/Owner';
 import Join from './ui/Join';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 
 export default function App() {
+  const [towerName] = useTowerName();
+  const [menu,setMenu] = useState(false);
   const [user, setUser] = useState<User | null>();
   const [profile, setProfile] = useState<UserProfile>();
   const [error, setError] = useState('');
@@ -83,7 +86,9 @@ export default function App() {
   return (
     <>
       <header className="no-print">
-        <h1>إدارة العمارة</h1>
+        <h1>🏢 {user ? towerName : 'إدارة العمارة'}</h1>
+        {user && profile && <button aria-label="القائمة والإعدادات" onClick={()=>setMenu(true)}>☰</button>}
+        <Drawer open={menu} close={()=>setMenu(false)} items={[{label:'تسجيل الخروج',action:()=>{void signOut(auth);}}]} />
         {user && <button onClick={() => signOut(auth)}>خروج</button>}
       </header>
       <main>
