@@ -2,8 +2,8 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
-    function isAdmin() { return request.auth != null && me().role == 'admin'; }
-    function isOwner() { return request.auth != null && me().role == 'owner'; }
+    function isAdmin() { return request.auth != null && (me().role == 'admin' || me().Role == 'admin'); }
+    function isOwner() { return request.auth != null && (me().role == 'owner' || me().Role == 'owner'); }
     function isMine() { return isOwner() && resource.data.apartmentId == me().apartmentId; }
     function isOwnNew() {
       return isOwner() && request.resource.data.apartmentId == me().apartmentId
