@@ -22,15 +22,16 @@ const optional = <T,>(p: Promise<T>) => p.catch((e: { code?: string; message?: s
 export async function loadOwner(profile: UserProfile, uid: string) {
   const apartmentId = profile.apartmentId!;
   const q = ownerQueries(profile, uid);
-  const [apartment, settings, statement, payments, travel, paymentRequests] = await Promise.all([
+  const [apartment, settings, statement, payments, travel, paymentRequests, expenses] = await Promise.all([
     getDoc(doc(db, C.apartments, apartmentId)),
     optional(getSettings(db)),
     optional(getStatement(db, apartmentId, uid)),
     list<PaymentRecord>(q.payments),
     list<TravelRequest>(q.travel),
     optional(list<PaymentRequest>(q.paymentRequests)),
+    list<ExpenseRecord>(C.expenses),
   ]);
-  return { apartmentNumber: (apartment.data() as Apartment | undefined)?.number ?? '', settings, statement, payments, travel, paymentRequests };
+  return { apartmentNumber: (apartment.data() as Apartment | undefined)?.number ?? '', settings, statement, payments, travel, paymentRequests, expenses };
 }
 
 export async function loadAdmin() {
