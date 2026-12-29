@@ -1,6 +1,7 @@
 import type { AdminData } from './data';
+import AuditLog from './AuditLog';
 import { Form } from './components';
-import { addApartment, addFloor, createOwner, editApartment, editOwner } from './building';
+import { addApartment, addFloor, createOwner, editApartment, editOwner, removeOwner } from './building';
 import { byNumber } from './reports';
 
 export default function Manage({ data, reload }: { data: AdminData; reload: () => Promise<void> }) {
@@ -72,8 +73,15 @@ export default function Manage({ data, reload }: { data: AdminData; reload: () =
               {apartments.filter((a) => !a.ownerUid || a.ownerUid === u.id).map((a) => <option key={a.id} value={a.id}>{a.number}</option>)}
             </select></label>
           </Form>
+          <Form title="إلغاء ربط المالك (عند بيع الشقة مثلًا)" submit="إلغاء الربط" onSubmit={async () => {
+            await removeOwner(u.id, u.name, u.apartmentId!); await reload();
+          }}>
+            <label><input type="checkbox" required /> أؤكد إلغاء دخول هذا المالك. سجل دفعات الشقة ومتأخراتها يبقى مع الشقة.</label>
+          </Form>
         </details>)}
       </details>
+
+      <AuditLog />
     </>
   );
 }

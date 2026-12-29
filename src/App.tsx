@@ -1,10 +1,15 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import type { UserProfile } from './models';
+import { LockScreen, LockSettings } from './DeviceLock';
+import { hasLock } from './deviceLock';
 import Admin from './ui/Admin';
 import Owner from './ui/Owner';
+
+/** Time in the background after which the app locks again. */
+const RELOCK_MS = 5 * 60 * 1000;
 
 export default function App() {
   const [user, setUser] = useState<User | null>();
@@ -13,50 +18,54 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
-  const [debugInfo, setDebugInfo] = useState('');
+  const [locked, setLocked] = useState(false);
+  // True while signing in with the password, so that session is not locked straight away.
+  const typedPassword = useRef(false);
 
   useEffect(() => onAuthStateChanged(auth, async (u) => {
-    setUser(u); setProfile(undefined); setError(''); setDebugInfo('');
+    setLocked(!!u && !typedPassword.current && hasLock(u.uid));
+    typedPassword.current = false;
+    setUser(u); setProfile(undefined); setError('');
     if (!u) return;
     try {
-      const userDoc = doc(db, 'users', u.uid);
-      const snap = await getDoc(userDoc);
+      const snap = await getDoc(doc(db, 'users', u.uid));
       if (auth.currentUser?.uid !== u.uid) return;
-      if (snap.exists()) {
-        const data = snap.data();
-        const rawRole = data.role ?? data.Role;
-        const normalizedRole = typeof rawRole === 'string' ? rawRole.trim().toLowerCase() : '';
-        setDebugInfo([
-          `Firebase project: ${db.app.options.projectId}`,
-          `Document path: users/${u.uid}`,
-          `Document exists: ${snap.exists()}`,
-          `Field names: ${Object.keys(data).join(', ')}`,
-          `Full document data: ${JSON.stringify(data)}`,
-          `Role value: ${JSON.stringify(rawRole)}`,
-          `Role type: ${typeof rawRole}`,
-        ].join(' | '));
-        if (normalizedRole === 'admin' || normalizedRole === 'owner') {
-          setProfile({ name: String(data.name ?? data.Name ?? ''), role: normalizedRole, apartmentId: typeof data.apartmentId === 'string' ? data.apartmentId : null });
-        } else {
-          setProfile(undefined);
-          setError('دور الحساب غير معروف. افتح «تشخيص الحساب» وأرسل بيانات المستند.');
-        }
-      } else {
-        setDebugInfo(`Firebase project: ${db.app.options.projectId} | Document path: users/${u.uid} | Document exists: false`);
-        setError('الحساب غير مفعّل. تواصل مع مسؤول العمارة.');
+      if (!snap.exists()) {
+        setError(`الحساب غير مفعّل. تواصل مع مسؤول العمارة. (UID: ${u.uid})`);
+        return;
       }
-    } catch (e) {
-      setDebugInfo(`Firebase project: ${db.app.options.projectId} | UID: ${u.uid} | Read error: ${e instanceof Error ? e.message : String(e)}`);
-      setError('تعذر تحميل الحساب. افتح «تشخيص الحساب» لمعرفة تفاصيل القراءة.');
+      const data = snap.data();
+      const rawRole = data.role ?? data.Role;
+      const role = typeof rawRole === 'string' ? rawRole.trim().toLowerCase() : '';
+      if (role === 'admin' || role === 'owner') {
+        setProfile({ name: String(data.name ?? data.Name ?? ''), role, apartmentId: typeof data.apartmentId === 'string' ? data.apartmentId : null });
+      } else {
+        setError(`دور الحساب غير معروف. تواصل مع مسؤول العمارة. (UID: ${u.uid})`);
+      }
+    } catch {
+      setError('تعذر تحميل الحساب. تأكد من الاتصال ثم أعد فتح التطبيق.');
     }
   }), []);
+
+  const uid = user?.uid;
+  useEffect(() => {
+    if (!uid) return;
+    let hiddenAt = 0;
+    const onVisibility = () => {
+      if (document.hidden) hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > RELOCK_MS && hasLock(uid)) setLocked(true);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [uid]);
 
   async function login(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setBusy(true); setError(''); setNotice('');
+    typedPassword.current = true;
     try { await signInWithEmailAndPassword(auth, String(f.get('email')), String(f.get('password'))); }
-    catch { setError('تعذر الدخول. تأكد من البريد وكلمة المرور والاتصال.'); }
+    catch { typedPassword.current = false; setError('تعذر الدخول. تأكد من البريد وكلمة المرور والاتصال.'); }
     setBusy(false);
   }
 
@@ -80,9 +89,8 @@ export default function App() {
         {user && <button onClick={() => signOut(auth)}>خروج</button>}
       </header>
       <main>
-        {profile && <p className="no-print">{profile.name} · {profile.role === 'admin' ? 'مسؤول' : 'مالك'}</p>}
+        {profile && !locked && <p className="no-print">{profile.name} · {profile.role === 'admin' ? 'مسؤول' : 'مالك'}</p>}
         {error && <p role="alert">{error}</p>}
-        {debugInfo && <details className="no-print"><summary>تشخيص الحساب</summary><p dir="ltr">{debugInfo}</p></details>}
         {notice && <p role="status">{notice}</p>}
         {!user && (
           <form className="card" onSubmit={login}>
@@ -93,10 +101,12 @@ export default function App() {
             <button type="button" disabled={busy} onClick={resetPassword}>نسيت كلمة المرور؟</button>
           </form>
         )}
-        {user && profile?.role === 'admin' && <Admin key={user.uid} uid={user.uid} />}
-        {user && profile?.role === 'owner' && (profile.apartmentId
+        {user && locked && <LockScreen uid={user.uid} onUnlock={() => setLocked(false)} onPassword={() => signOut(auth)} />}
+        {user && !locked && profile?.role === 'admin' && <Admin key={user.uid} uid={user.uid} />}
+        {user && !locked && profile?.role === 'owner' && (profile.apartmentId
           ? <Owner key={user.uid} profile={profile} uid={user.uid} />
           : <p role="alert">لا توجد شقة مرتبطة بحسابك.</p>)}
+        {user && !locked && profile && <LockSettings key={user.uid} uid={user.uid} label={user.email ?? profile.name} />}
       </main>
     </>
   );

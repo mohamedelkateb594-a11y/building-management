@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, test } from 'vitest';
 import { assertFails, assertSucceeds, initializeTestEnvironment, RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { getBytes, ref, uploadString } from 'firebase/storage';
 
 let env: RulesTestEnvironment;
@@ -47,6 +47,34 @@ test('owner cannot change apartment, role or payments', async () => {
   await assertFails(updateDoc(doc(d, 'users/o1'), { apartmentId: 'a2' }));
   await assertFails(updateDoc(doc(d, 'users/o1'), { role: 'admin' }));
   await assertFails(updateDoc(doc(d, 'payments/p1'), { amount: 0 }));
+});
+
+test('a self-registered account cannot make itself an admin', async () => {
+  await assertFails(setDoc(doc(db('stranger'), 'users/stranger'), { name: 'S', role: 'admin', apartmentId: null }));
+});
+
+test('audit log is admin-only and append-only', async () => {
+  const admin = db('admin');
+  const entry = { action: 'floor.add', byUid: 'admin', refId: 'f1', details: '1', at: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(admin, 'auditLog/l1'), entry));
+  await assertFails(updateDoc(doc(admin, 'auditLog/l1'), { details: '2' }));
+  await assertFails(deleteDoc(doc(admin, 'auditLog/l1')));
+  await assertFails(setDoc(doc(admin, 'auditLog/l2'), { ...entry, byUid: 'o1' }));
+  await assertFails(setDoc(doc(db('o1'), 'auditLog/l3'), { ...entry, byUid: 'o1' }));
+  await assertFails(getDoc(doc(db('o1'), 'auditLog/l1')));
+});
+
+test('admin unlinks an owner, who then loses access', async () => {
+  const batch = writeBatch(db('admin'));
+  batch.update(doc(db('admin'), 'apartments/a1'), { ownerUid: null });
+  await assertFails(deleteDoc(doc(db('admin'), 'users/o1')));
+  const admin = db('admin');
+  const unlink = writeBatch(admin);
+  unlink.update(doc(admin, 'apartments/a1'), { ownerUid: null });
+  unlink.delete(doc(admin, 'users/o1'));
+  await assertSucceeds(unlink.commit());
+  await assertFails(getDoc(doc(db('o1'), 'apartments/a1')));
+  await assertFails(getDoc(doc(db('o1'), 'payments/p1')));
 });
 
 test('all owners can read shared building expenses, but only admins can write', async () => {
@@ -101,7 +129,6 @@ test('owner adds a proof image to own apartment only, without replacing it', asy
   await assertSucceeds(uploadString(ref(st('o1'), `apartments/a1/${name}`), 'x', 'raw', image));
   await assertFails(uploadString(ref(st('o1'), `apartments/a1/${name}`), 'z', 'raw', image));
 });
-
 
 test('admins can manage invoices across apartments; owners cannot read other apartments or upload non-images', async () => {
   const admin = st('admin');

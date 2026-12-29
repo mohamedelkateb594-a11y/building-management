@@ -18,9 +18,10 @@
 | `expenseCategories/{id}` | name |
 | `travelRequests/{id}` | apartmentId, ownerUid, fromDate, toDate, status |
 | `financialLog/{id}` | action, byUid, refId, details, at |
+| `auditLog/{id}` | action, byUid, refId, details, at (وقت الخادم) |
 
 Storage: `apartments/{apartmentId}/{file}`.
 
 الصلاحيات في [security.md](security.md).
 
-**قيد:** `financialLog` يغطي العمليات المالية فقط؛ تغييرات الشقق والملاك غير مسجلة بعد.
+**قيد:** التطبيق يكتب `auditLog` مع كل تعديل للأدوار والشقق والملاك في نفس العملية، لكن القواعد لا تُجبر المسؤول على كتابته لو عدّل من خارج التطبيق.
