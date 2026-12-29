@@ -57,69 +57,7 @@ service cloud.firestore {
         && !exists(/databases/$(database)/documents/users/$(uid))
         && request.resource.data.keys().hasOnly(['name', 'phone', 'email', 'apartmentId', 'status'])
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
-        && request.resource.data.phone is string && request.resource.data.phone.matches('^[+0-9 -]{8,20}
-      allow read: if isAdmin() || isOwner();
-      allow write: if isAdmin();
-    }
-    match /floors/{id} {
-      allow read: if isAdmin() || isOwner();
-      allow write: if isAdmin();
-    }
-    match /financeSettings/{id} {
-      allow read: if isAdmin() || isOwner();
-      allow write: if isAdmin();
-    }
-    match /subscriptions/{id} {
-      allow read: if isAdmin() || isMine();
-      allow create, update: if isAdmin();
-    }
-    // Payments are immutable once recorded.
-    match /payments/{id} {
-      allow read: if isAdmin() || isMine();
-      allow create: if isAdmin();
-    }
-    match /paymentRequests/{id} {
-      allow read: if isAdmin() || (isMine() && resource.data.ownerUid == request.auth.uid);
-      allow create: if isOwnNew()
-        && request.resource.data.keys().hasOnly(['apartmentId', 'ownerUid', 'status', 'amount', 'paidAt', 'method', 'reference', 'proofPath'])
-        && request.resource.data.amount is int && request.resource.data.amount > 0
-        && isDate(request.resource.data.paidAt)
-        && request.resource.data.method in ['cash', 'vodafone_cash', 'instapay']
-        && (!('proofPath' in request.resource.data)
-          || request.resource.data.proofPath.matches('^apartments/' + me().apartmentId + '/[^/]+$'));
-      allow update: if isAdmin();
-    }
-    // Duplicate operation-number lock. Owners may only add one together with their new request.
-    match /transactionRefs/{id} {
-      allow read, delete: if isAdmin();
-      allow create: if isAdmin() || (isOwner()
-        && !exists(/databases/$(database)/documents/paymentRequests/$(request.resource.data.requestId))
-        && getAfter(/databases/$(database)/documents/paymentRequests/$(request.resource.data.requestId)).data.ownerUid == request.auth.uid);
-    }
-    match /financeAccounts/{id} {
-      allow read, create, update: if isAdmin();
-    }
-    // Owners may view all building expenses and categories; only admins can manage them.
-    match /expenseCategories/{id} {
-      allow read: if isAdmin() || isOwner();
-      allow create, update, delete: if isAdmin();
-    }
-    match /financialLog/{id} {
-      allow read: if isAdmin();
-      allow create: if isAdmin() && request.resource.data.byUid == request.auth.uid;
-    }
-    match /expenses/{id} {
-      allow read: if isAdmin() || isOwner();
-      allow create, update: if isAdmin();
-    }
-    // Travel exemptions are exclusively administered by the building admin.
-    // Owners can see their own apartment's recorded exemption status, but cannot submit or decide it.
-    match /travelRequests/{id} {
-      allow read: if isAdmin() || (isMine() && resource.data.ownerUid == request.auth.uid);
-      allow create, update, delete: if isAdmin();
-    }
-  }
-})
+        && request.resource.data.phone is string && request.resource.data.phone.matches('^[+0-9 -]{8,20}$')
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.apartmentId is string
         && request.resource.data.status == 'pending'
