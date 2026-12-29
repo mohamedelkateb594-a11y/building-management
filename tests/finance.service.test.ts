@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, setDoc } from 'firebase/firestore';
+import { collection, doc, getDocs, setDoc } from 'firebase/firestore';
 import { addMonths, currentPeriod } from '../src/finance/logic';
 import * as finance from '../src/finance/service';
 import * as fix from '../src/finance/corrections';
@@ -20,6 +20,7 @@ const now = currentPeriod();
 const start = addMonths(now, -2);
 const cash = (amount: number) => ({ amount, paidAt: `${now}-01`, method: 'cash' as const });
 const wallet = (reference: string) => ({ ...cash(10_000), method: 'instapay' as const, reference });
+const expense = (amount: number) => ({ name: 'n', description: 'x', category: 'y', amount, spentAt: `${now}-01` });
 
 beforeAll(async () => {
   env = await initializeTestEnvironment({
@@ -62,7 +63,7 @@ test('direct advance payment, receivables and totals', async () => {
   await finance.recordPayment(db('admin'), 'a1', 'admin', cash(50_000));
   const s = await finance.getStatement(db('admin'), 'a1');
   expect([s.totalDue, s.advance]).toEqual([0, 20_000]);
-  await finance.addExpense(db('admin'), 'admin', { name: 'n', description: 'x', category: 'y', amount: 12_000, spentAt: `${now}-01` });
+  await finance.addExpense(db('admin'), 'admin', expense(12_000));
   expect(await finance.getTotals(db('admin'))).toEqual({ revenue: 50_000, expenses: 12_000, net: 38_000 });
 });
 
@@ -75,9 +76,9 @@ test('reversal keeps the originals and frees the operation number', async () => 
   await expect(fix.reversePayment(db('admin'), original.id, 'admin', 'again')).rejects.toThrow('already-reversed');
   await finance.recordPayment(db('admin'), 'a1', 'admin', wallet('300'));
 
-  await finance.addExpense(db('admin'), 'admin', { name: 'n', description: 'x', category: 'y', amount: 500, spentAt: `${now}-01` });
-  const [expense] = await fix.getExpenses(db('admin'));
-  await fix.reverseExpense(db('admin'), expense.id, 'admin', 'mistake');
+  await finance.addExpense(db('admin'), 'admin', expense(500));
+  const [spent] = await fix.getExpenses(db('admin'));
+  await fix.reverseExpense(db('admin'), spent.id, 'admin', 'mistake');
   expect((await finance.getTotals(db('admin'))).expenses).toBe(0);
 });
 
@@ -85,10 +86,7 @@ test('reversal keeps the originals and frees the operation number', async () => 
 test('travel exemption: record, end early, extend', async () => {
   await finance.recordExemption(db('admin'), 'admin', 'a1', 'o1', start, now);
   expect(await due()).toBe(0);
-  const [{ id }] = await env.withSecurityRulesDisabled(async () => [] as { id: string }[]).then(async () => {
-    const { collection, getDocs } = await import('firebase/firestore');
-    return (await getDocs(collection(db('admin'), 'travelRequests'))).docs;
-  });
+  const [{ id }] = (await getDocs(collection(db('admin'), 'travelRequests'))).docs;
   await finance.endExemption(db('admin'), id, 'admin', start);
   expect(await due()).toBe(20_000);
   await finance.changeExemption(db('admin'), id, 'admin', start, now);
