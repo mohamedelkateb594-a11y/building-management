@@ -161,7 +161,7 @@ export default function Admin({ uid }: { uid: string }) {
               {apartments.map((a) => <option key={a.id} value={a.id}>{a.number} — {owner(a.ownerUid)}</option>)}
             </select></label>
             <p>يُسدد الأقدم أولًا.</p>
-            <PaymentFields />
+            <PaymentFields includeProof={false} />
           </Form>}
         <Form title="تسجيل مصروف" submit="حفظ المصروف" onSubmit={async (f) => {
           const amount = parseMoney(String(f.get('amount')));
