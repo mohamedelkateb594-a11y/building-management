@@ -29,7 +29,7 @@ export async function loadOwner(profile: UserProfile, uid: string) {
     list<PaymentRecord>(q.payments),
     list<TravelRequest>(q.travel),
     optional(list<PaymentRequest>(q.paymentRequests)),
-    list<ExpenseRecord>(C.expenses),
+    all<ExpenseRecord>(C.expenses),
   ]);
   return { apartmentNumber: (apartment.data() as Apartment | undefined)?.number ?? '', settings, statement, payments, travel, paymentRequests, expenses };
 }
