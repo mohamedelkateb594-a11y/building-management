@@ -24,7 +24,8 @@ const expense = (amount: number) => ({ name: 'n', description: 'x', category: 'y
 
 beforeAll(async () => {
   env = await initializeTestEnvironment({
-    projectId: 'demo-bm-finance', // separate from rules.test.ts, which clears its own data
+    // Must be unique per test file: files run in parallel and each clears its own project.
+    projectId: 'demo-bm-service',
     firestore: { rules: readFileSync('firestore.rules', 'utf8') },
   });
 });
@@ -82,7 +83,7 @@ test('reversal keeps the originals and frees the operation number', async () => 
   expect((await finance.getTotals(db('admin'))).expenses).toBe(0);
 });
 
-// Recorded by the admin: A's rules do not let owners create travelRequests (see docs/finance.md).
+// Travel exemptions are admin-controlled in A's rules.
 test('travel exemption: record, end early, extend', async () => {
   await finance.recordExemption(db('admin'), 'admin', 'a1', 'o1', start, now);
   expect(await due()).toBe(0);
