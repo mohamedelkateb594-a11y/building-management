@@ -11,10 +11,10 @@
 | `financeSettings/config` | startPeriod, monthlyFee |
 | `subscriptions/{apartmentId_period}` | apartmentId, period, amount |
 | `paymentRequests/{id}` | apartmentId, ownerUid, amount, paidAt, method, reference?, proofPath?, status, rejectReason? |
-| `payments/{id}` | apartmentId, subscriptionId, amount, paidAt, method, recordedBy, reference?, proofPath?, requestId? |
+| `payments/{id}` | apartmentId, subscriptionId, amount, paidAt, method, recordedBy, reference?, proofPath?, requestId?, reversalOf?, reason? |
 | `transactionRefs/{key}` | requestId أو null |
 | `financeAccounts/{apartmentId}` | version |
-| `expenses/{id}` | description, category, amount, spentAt, recordedBy |
+| `expenses/{id}` | name, description, category, amount, spentAt, recordedBy, invoicePath?, reversalOf?, reason? |
 | `expenseCategories/{id}` | name |
 | `travelRequests/{id}` | apartmentId, ownerUid, fromDate, toDate, status |
 | `financialLog/{id}` | action, byUid, refId, details, at |
