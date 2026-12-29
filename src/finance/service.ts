@@ -80,51 +80,70 @@ export async function requestPayment(db: Firestore, apartmentId: string, ownerUi
   return request.id;
 }
 
-/** Writes the payment documents. All reads must already be done except the ones made here. */
-async function applyPayment(
-  db: Firestore, tx: Transaction, apartmentId: string, data: PaymentInput, adminUid: string,
-  selected?: string[], requestId?: string,
+/** Prepare allocation outside the Firestore transaction; transaction callbacks must not perform external reads. */
+async function preparePayment(
+  db: Firestore, apartmentId: string, data: PaymentInput, selected?: string[],
 ) {
-  // Reading then bumping this document serialises concurrent payments for one apartment.
-  const account = doc(db, F.accounts, apartmentId);
-  const version: number = (await tx.get(account)).data()?.version ?? 0;
+  const account = await getDocFromServer(doc(db, F.accounts, apartmentId));
+  const expectedVersion: number = account.data()?.version ?? 0;
   const horizon = addMonths(currentPeriod(), MAX_ADVANCE_MONTHS);
   const through = [horizon, ...(selected ?? [])].sort().at(-1)!;
   if (through > horizon) throw new Error('month-too-far-ahead');
-  const statement = await getStatement(db, apartmentId, undefined, through);
+  const [statement, subscriptions] = await Promise.all([
+    getStatement(db, apartmentId, undefined, through),
+    byApartment<Subscription>(db, COLLECTIONS.subscriptions, apartmentId),
+  ]);
   const parts = allocate(statement.lines, data.amount, selected);
-  const existing = new Set((await byApartment<Subscription>(db, COLLECTIONS.subscriptions, apartmentId)).map((s) => s.period));
-
-  for (const part of parts) {
-    const subId = subscriptionId(apartmentId, part.period);
-    if (!existing.has(part.period)) {
-      const amount = statement.lines.find((l) => l.period === part.period)!.amount;
-      tx.set(doc(db, COLLECTIONS.subscriptions, subId), { apartmentId, period: part.period, amount });
-    }
-    const record: PaymentRecord = {
-      apartmentId, subscriptionId: subId, amount: part.amount, paidAt: data.paidAt, method: data.method,
-      recordedBy: adminUid, ...(data.reference ? { reference: data.reference } : {}), ...(requestId ? { requestId } : {}),
-      ...(data.proofPath ? { proofPath: data.proofPath } : {}),
-    };
-    tx.set(doc(collection(db, COLLECTIONS.payments)), record);
-  }
-  tx.set(account, { version: version + 1 });
-  log(db, tx, requestId ? 'payment-approved' : 'payment-recorded', adminUid, requestId ?? apartmentId,
-    { apartmentId, total: data.amount, parts });
+  const existing = new Set(subscriptions.map((item) => item.period));
+  const amounts = new Map(statement.lines.map((line) => [line.period, line.amount]));
+  return { expectedVersion, parts, existing, amounts };
 }
 
-export function approvePayment(db: Firestore, requestId: string, adminUid: string, selected?: string[]) {
+/** All Firestore reads happen before the first write in the transaction. */
+function applyPayment(
+  db: Firestore, tx: Transaction, apartmentId: string, data: PaymentInput, adminUid: string,
+  prepared: Awaited<ReturnType<typeof preparePayment>>, requestId?: string,
+) {
+  const account = doc(db, F.accounts, apartmentId);
+  return tx.get(account).then((snapshot) => {
+    const version: number = snapshot.data()?.version ?? 0;
+    if (version !== prepared.expectedVersion) throw new Error('payment-data-changed-retry');
+    for (const part of prepared.parts) {
+      const subId = subscriptionId(apartmentId, part.period);
+      if (!prepared.existing.has(part.period)) {
+        const amount = prepared.amounts.get(part.period);
+        if (amount === undefined) throw new Error('subscription-amount-missing');
+        tx.set(doc(db, COLLECTIONS.subscriptions, subId), { apartmentId, period: part.period, amount });
+      }
+      const record: PaymentRecord = {
+        apartmentId, subscriptionId: subId, amount: part.amount, paidAt: data.paidAt, method: data.method,
+        recordedBy: adminUid, ...(data.reference ? { reference: data.reference } : {}), ...(requestId ? { requestId } : {}),
+        ...(data.proofPath ? { proofPath: data.proofPath } : {}),
+      };
+      tx.set(doc(collection(db, COLLECTIONS.payments)), record);
+    }
+    tx.set(account, { version: version + 1 });
+    log(db, tx, requestId ? 'payment-approved' : 'payment-recorded', adminUid, requestId ?? apartmentId,
+      { apartmentId, total: data.amount, parts: prepared.parts });
+  });
+}
+
+export async function approvePayment(db: Firestore, requestId: string, adminUid: string, selected?: string[]) {
+  const requestRef = doc(db, F.paymentRequests, requestId);
+  const initial = (await getDocFromServer(requestRef)).data() as PaymentRequest | undefined;
+  if (initial?.status !== 'pending') throw new Error('request-not-pending');
+  const data = cleanPayment(initial);
+  const prepared = await preparePayment(db, initial.apartmentId, data, selected);
   return runTransaction(db, async (tx) => {
-    const ref = doc(db, F.paymentRequests, requestId);
-    const request = (await tx.get(ref)).data() as PaymentRequest | undefined;
+    const requestSnap = await tx.get(requestRef);
+    const request = requestSnap.data() as PaymentRequest | undefined;
     if (request?.status !== 'pending') throw new Error('request-not-pending');
-    const data = cleanPayment(request);
     if (data.reference) {
       const lock = await tx.get(doc(db, F.transactionRefs, referenceKey(data.reference)));
       if (lock.data()?.requestId !== requestId) throw new Error('duplicate-reference');
     }
-    await applyPayment(db, tx, request.apartmentId, data, adminUid, selected, requestId);
-    tx.update(ref, { status: 'approved' });
+    await applyPayment(db, tx, initial.apartmentId, data, adminUid, prepared, requestId);
+    tx.update(requestRef, { status: 'approved' });
   });
 }
 
@@ -142,12 +161,13 @@ export function rejectPayment(db: Firestore, requestId: string, adminUid: string
 }
 
 /** Direct payment recorded by the admin on the owner's behalf. */
-export function recordPayment(db: Firestore, apartmentId: string, adminUid: string, input: PaymentInput, selected?: string[]) {
+export async function recordPayment(db: Firestore, apartmentId: string, adminUid: string, input: PaymentInput, selected?: string[]) {
   const data = cleanPayment(input);
+  const prepared = await preparePayment(db, apartmentId, data, selected);
   return runTransaction(db, async (tx) => {
     const lockRef = data.reference ? doc(db, F.transactionRefs, referenceKey(data.reference)) : null;
     if (lockRef && (await tx.get(lockRef)).exists()) throw new Error('duplicate-reference');
-    await applyPayment(db, tx, apartmentId, data, adminUid, selected);
+    await applyPayment(db, tx, apartmentId, data, adminUid, prepared);
     if (lockRef) tx.set(lockRef, { requestId: null });
   });
 }
