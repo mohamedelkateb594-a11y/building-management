@@ -241,3 +241,29 @@ export async function getTotals(db: Firestore) {
     (await getDocsFromServer(collection(db, name))).docs.map((d) => d.data() as { amount: number });
   return totals(await all(COLLECTIONS.payments), await all(COLLECTIONS.expenses));
 }
+
+/** Submit a whole-month travel request. It has no financial effect until approved. */
+export async function requestTravel(db: Firestore, apartmentId: string, ownerUid: string, from: string, to: string) {
+  const dates = exemptionDates(from, to);
+  const ref = doc(collection(db, COLLECTIONS.travelRequests));
+  await setDoc(ref, { apartmentId, ownerUid, ...dates, status: 'pending' } satisfies TravelRequest);
+  return ref.id;
+}
+
+/** Only the admin can decide a pending request. Check the current owner and
+ * bump the account version so concurrent payment allocations cannot go stale. */
+export function decideTravel(db: Firestore, id: string, adminUid: string, status: 'approved' | 'rejected', reason = '') {
+  if (status === 'rejected' && !reason.trim()) throw new Error('reason-required');
+  return runTransaction(db, async (tx) => {
+    const ref = doc(db, COLLECTIONS.travelRequests, id);
+    const request = (await tx.get(ref)).data() as TravelRequest | undefined;
+    if (!request || request.status !== 'pending') throw new Error('request-not-pending');
+    const apartment = await tx.get(doc(db, COLLECTIONS.apartments, request.apartmentId));
+    if (!apartment.exists() || apartment.data().ownerUid !== request.ownerUid) throw new Error('owner-changed');
+    const account = doc(db, F.accounts, request.apartmentId);
+    const version = (await tx.get(account)).data()?.version ?? 0;
+    tx.update(ref, { status, ...(status === 'rejected' ? { rejectReason: reason.trim() } : {}) });
+    tx.set(account, { version: version + 1 });
+    log(db, tx, 'travel-' + status, adminUid, id, { apartmentId: request.apartmentId, reason: reason.trim() });
+  });
+}
