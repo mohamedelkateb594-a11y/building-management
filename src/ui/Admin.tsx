@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { db } from '../firebase';
 import { addExpense, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings } from '../finance/service';
 import { reverseExpense, reversePayment } from '../finance/corrections';
@@ -151,7 +151,7 @@ export default function Admin({ uid }: { uid: string }) {
               {apartments.map((a) => <option key={a.id} value={a.id}>{a.number} — {owner(a.ownerUid)}</option>)}
             </select></label>
             <p>يُسدد الأقدم أولًا.</p>
-            <PaymentFields includeProof={false} />
+            <PaymentFields />
           </Form>}
         <Form title="تسجيل مصروف" submit="حفظ المصروف" onSubmit={async (f) => {
           const amount = parseMoney(String(f.get('amount')));
