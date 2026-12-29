@@ -3,6 +3,7 @@ import { db, storage } from '../firebase';
 import { getDownloadURL, ref } from 'firebase/storage';
 import { addExpense, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings } from '../finance/service';
 import { uploadInvoice } from '../finance/proof';
+import { reverseExpense } from '../finance/corrections';
 import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad } from './components';
 import { loadAdmin } from './data';
 import { errorText, formatMoney, methodLabel, parseMoney, statusLabel, today } from './format';
@@ -185,12 +186,23 @@ export default function Admin({ uid }: { uid: string }) {
         <section className="card">
           <h2>سجل المصروفات والفواتير</h2>
           <ul className="list">
-            {[...ledger.expenses].sort((a, b) => b.spentAt.localeCompare(a.spentAt)).map((e, i) => (
-              <li key={i}>
+            {[...ledger.expenses].sort((a, b) => b.spentAt.localeCompare(a.spentAt)).map((e, i) => {
+              const reversalOf = (e as typeof e & { reversalOf?: string }).reversalOf;
+              const alreadyReversed = ledger.expenses.some((x) => (x as typeof x & { reversalOf?: string }).reversalOf === e.id);
+              return <li key={i}>
                 <span>{e.spentAt} · {e.category} · {e.description} · {formatMoney(e.amount)}</span>
                 {e.invoicePath && <ProofPreview path={e.invoicePath} label="عرض صورة الفاتورة" />}
-              </li>
-            ))}
+                {!reversalOf && !alreadyReversed && <Form title="تصحيح المصروف (قيد عكسي)" submit="عكس المصروف" onSubmit={async (f) => {
+                  const reason = String(f.get('reason')).trim();
+                  if (!reason) return 'اكتب سبب التصحيح.';
+                  await reverseExpense(db, e.id, uid, reason);
+                  await reload();
+                }}>
+                  <label>سبب التصحيح<input name="reason" required maxLength={300} /></label>
+                </Form>}
+                {reversalOf && <small>قيد عكسي للمصروف الأصلي.</small>}
+              </li>;
+            })}
             {!ledger.expenses.length && <li>لا توجد مصروفات مسجلة.</li>}
           </ul>
         </section>
