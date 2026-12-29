@@ -24,7 +24,7 @@ export default function App() {
       if (auth.currentUser?.uid !== u.uid) return;
       if (snap.exists()) {
         const data = snap.data();
-        const rawRole = data.role;
+        const rawRole = data.role ?? data.Role;
         const normalizedRole = typeof rawRole === 'string' ? rawRole.trim().toLowerCase() : '';
         setDebugInfo([
           `Firebase project: ${db.app.options.projectId}`,
@@ -36,7 +36,7 @@ export default function App() {
           `Role type: ${typeof rawRole}`,
         ].join(' | '));
         if (normalizedRole === 'admin' || normalizedRole === 'owner') {
-          setProfile({ name: String(data.name ?? ''), role: normalizedRole, apartmentId: typeof data.apartmentId === 'string' ? data.apartmentId : null });
+          setProfile({ name: String(data.name ?? data.Name ?? ''), role: normalizedRole, apartmentId: typeof data.apartmentId === 'string' ? data.apartmentId : null });
         } else {
           setProfile(undefined);
           setError('دور الحساب غير معروف. افتح «تشخيص الحساب» وأرسل بيانات المستند.');
