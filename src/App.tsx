@@ -16,24 +16,39 @@ export default function App() {
   const [debugInfo, setDebugInfo] = useState('');
 
   useEffect(() => onAuthStateChanged(auth, async (u) => {
-    setUser(u); setProfile(undefined); setError('');
+    setUser(u); setProfile(undefined); setError(''); setDebugInfo('');
     if (!u) return;
     try {
-      const snap = await getDoc(doc(db, 'users', u.uid));
-      if (auth.currentUser?.uid !== u.uid) return; // account changed while loading
+      const userDoc = doc(db, 'users', u.uid);
+      const snap = await getDoc(userDoc);
+      if (auth.currentUser?.uid !== u.uid) return;
       if (snap.exists()) {
         const data = snap.data();
         const rawRole = data.role;
         const normalizedRole = typeof rawRole === 'string' ? rawRole.trim().toLowerCase() : '';
-        setDebugInfo(`Firebase: ${db.app.options.projectId} | UID: ${u.uid} | role: ${JSON.stringify(rawRole)} | type: ${typeof rawRole}`);
+        setDebugInfo([
+          `Firebase project: ${db.app.options.projectId}`,
+          `Document path: users/${u.uid}`,
+          `Document exists: ${snap.exists()}`,
+          `Field names: ${Object.keys(data).join(', ')}`,
+          `Full document data: ${JSON.stringify(data)}`,
+          `Role value: ${JSON.stringify(rawRole)}`,
+          `Role type: ${typeof rawRole}`,
+        ].join(' | '));
         if (normalizedRole === 'admin' || normalizedRole === 'owner') {
           setProfile({ name: String(data.name ?? ''), role: normalizedRole, apartmentId: typeof data.apartmentId === 'string' ? data.apartmentId : null });
         } else {
           setProfile(undefined);
-          setError('دور الحساب غير معروف. بيانات التشخيص: ' + `role=${JSON.stringify(rawRole)} (${typeof rawRole})`);
+          setError('دور الحساب غير معروف. افتح «تشخيص الحساب» وأرسل بيانات المستند.');
         }
-      } else setError('الحساب غير مفعّل. تواصل مع مسؤول العمارة.');
-    } catch { setError('تعذر تحميل الحساب. أعد المحاولة.'); }
+      } else {
+        setDebugInfo(`Firebase project: ${db.app.options.projectId} | Document path: users/${u.uid} | Document exists: false`);
+        setError('الحساب غير مفعّل. تواصل مع مسؤول العمارة.');
+      }
+    } catch (e) {
+      setDebugInfo(`Firebase project: ${db.app.options.projectId} | UID: ${u.uid} | Read error: ${e instanceof Error ? e.message : String(e)}`);
+      setError('تعذر تحميل الحساب. افتح «تشخيص الحساب» لمعرفة تفاصيل القراءة.');
+    }
   }), []);
 
   async function login(e: FormEvent<HTMLFormElement>) {
