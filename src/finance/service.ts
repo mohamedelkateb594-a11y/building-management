@@ -1,7 +1,7 @@
 // Firestore side of the finance system. Nothing here deletes a financial record.
 // (The only delete frees the duplicate-number lock of a rejected request.)
 import {
-  addDoc, collection, doc, getDocFromServer, getDocsFromServer, query, runTransaction, setDoc, where,
+  collection, doc, getDocFromServer, getDocsFromServer, query, runTransaction, setDoc, where,
   writeBatch, type Firestore, type Transaction,
 } from 'firebase/firestore';
 import { COLLECTIONS, type Subscription, type TravelRequest } from '../models';
@@ -152,11 +152,6 @@ export function recordPayment(db: Firestore, apartmentId: string, adminUid: stri
   });
 }
 
-export async function requestExemption(db: Firestore, apartmentId: string, ownerUid: string, from: string, to: string) {
-  const request: TravelRequest = { apartmentId, ownerUid, ...exemptionDates(from, to), status: 'pending' };
-  return (await addDoc(collection(db, COLLECTIONS.travelRequests), request)).id;
-}
-
 /** Admin records an approved exemption directly. */
 export function recordExemption(db: Firestore, adminUid: string, apartmentId: string, ownerUid: string, from: string, to: string) {
   const request: TravelRequest = { apartmentId, ownerUid, ...exemptionDates(from, to), status: 'approved' };
@@ -186,12 +181,6 @@ function updateExemption(
     log(db, tx, action, adminUid, id, { before, after });
   });
 }
-
-export const decideExemption = (db: Firestore, id: string, adminUid: string, status: 'approved' | 'rejected') =>
-  updateExemption(db, id, adminUid, `exemption-${status}`, (r) => {
-    if (r.status !== 'pending') throw new Error('request-not-pending');
-    return { status };
-  });
 
 /** Edit or extend an approved exemption. */
 export const changeExemption = (db: Firestore, id: string, adminUid: string, from: string, to: string) =>
