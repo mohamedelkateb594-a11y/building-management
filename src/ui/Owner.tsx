@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { db, storage } from '../firebase';
-import { requestPayment, uploadProof } from '../finance/service';
+import { requestPayment } from '../finance/service';
+import { uploadProof } from '../finance/proof';
 import type { UserProfile } from '../models';
 import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad } from './components';
 import { loadOwner } from './data';
