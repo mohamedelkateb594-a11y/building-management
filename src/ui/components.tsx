@@ -101,6 +101,7 @@ export function PaymentFields() {
       {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{methodLabel[m]}</option>)}
     </select></label>
     <label>رقم العملية<input name="reference" dir="ltr" required={method !== 'cash'} /></label>
+    <label>صورة إثبات الدفع (اختياري)<input name="proof" type="file" accept="image/*" /></label>
   </>);
 }
 
