@@ -108,7 +108,7 @@ export default function Admin({ uid }: { uid: string }) {
       {finance === 'blocked' && <p className="card" role="alert">قواعد صلاحيات النظام المالي غير مفعّلة بعد (docs/finance.md). الأرقام المعتمدة عليها لا تظهر.</p>}
 
       {tab === 'home' && <>
-        {nameSettings && <TowerNameForm name={towerName} onSave={setTowerName}/>}
+        {nameSettings && <TowerNameForm name={towerName} onSave={(n)=>{setTowerName(n);window.dispatchEvent(new CustomEvent('tower-name-changed',{detail:n}));}}/>}
         <div className="balance-hero"><span>رصيد صندوق العمارة</span><strong>{money(d.net+(ledger.settings?.openingBalance??0))}</strong></div>
         {ready && <details className="card"><summary>تعديل الرصيد الافتتاحي للعمارة</summary>
           <Form title="الرصيد الافتتاحي" submit="حفظ الرصيد" onSubmit={async (f) => {
@@ -141,6 +141,7 @@ export default function Admin({ uid }: { uid: string }) {
           ['الرصيد الافتتاحي', money(ledger.settings?.openingBalance ?? 0)], ['الرصيد الحالي', money(d.net + (ledger.settings?.openingBalance ?? 0))], ['طلبات دفع معلقة', pendingPay?.length ?? '—'],
           ['إعفاءات الشقق الشاغرة المسجلة', travelRecords.filter((r) => r.status === 'approved').length],
         ]} />
+        <Tower name={towerName} floors={floors} apartments={apartments} owner={owner} onSelect={(id)=>{setSelected(id);setTab('apartments');}} editable reload={reload}/>
         {ready && <Report table={arrearsTable(ledger)} />}
       </>}
 
