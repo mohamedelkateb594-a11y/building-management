@@ -12,14 +12,14 @@ import type { TravelRequest } from '../models';
 const tabs = { home: 'الرئيسية', apartments: 'الشقق', record: 'تسجيل', requests: 'الطلبات', reports: 'التقارير' };
 const reportKinds = { monthly: 'شهري', annual: 'سنوي', revenue: 'الإيرادات', expenses: 'المصروفات', arrears: 'المتأخرات' };
 
-function ProofPreview({ path }: { path: string }) {
+function ProofPreview({ path, label = 'عرض صورة إثبات الدفع' }: { path: string; label?: string }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     let active = true;
     void getDownloadURL(ref(storage, path)).then((value) => { if (active) setUrl(value); }).catch(() => {});
     return () => { active = false; };
   }, [path]);
-  return url ? <a href={url} target="_blank" rel="noreferrer">عرض صورة إثبات الدفع</a> : <small>جارٍ تحميل صورة الإثبات…</small>;
+  return url ? <a href={url} target="_blank" rel="noreferrer">{label}</a> : <small>جارٍ تحميل صورة الإثبات…</small>;
 }
 
 function Decide({ children, months = [], run }: {
@@ -181,6 +181,18 @@ export default function Admin({ uid }: { uid: string }) {
           <label>التاريخ<input name="date" type="date" max={today()} defaultValue={today()} required /></label>
           <label>صورة الفاتورة (اختياري)<input name="invoice" type="file" accept="image/*" /></label>
         </Form>
+        <section className="card">
+          <h2>سجل المصروفات والفواتير</h2>
+          <ul className="list">
+            {[...ledger.expenses].sort((a, b) => b.spentAt.localeCompare(a.spentAt)).map((e, i) => (
+              <li key={i}>
+                <span>{e.spentAt} · {e.category} · {e.description} · {formatMoney(e.amount)}</span>
+                {e.invoicePath && <ProofPreview path={e.invoicePath} label="عرض صورة الفاتورة" />}
+              </li>
+            ))}
+            {!ledger.expenses.length && <li>لا توجد مصروفات مسجلة.</li>}
+          </ul>
+        </section>
       </>}
 
       {tab === 'requests' && <>
