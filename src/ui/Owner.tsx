@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { db, storage } from '../firebase';
+import { db } from '../firebase';
 import { requestPayment } from '../finance/service';
-import { uploadProof } from '../finance/proof';
 import type { UserProfile } from '../models';
 import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad } from './components';
 import { loadOwner } from './data';
@@ -54,8 +53,6 @@ export default function Owner({ profile, uid }: { profile: UserProfile; uid: str
             <Form title="طلب تأكيد دفع" submit="إرسال الطلب" onSubmit={async (f) => {
               const input = readPayment(f);
               if (!input) return 'أدخل مبلغًا صحيحًا.';
-              const proof = f.get('proof');
-              if (proof instanceof File && proof.size > 0) input.proofPath = await uploadProof(storage, apartmentId, proof);
               await requestPayment(db, apartmentId, uid, input);
               await reload();
             }}><PaymentFields /></Form>
