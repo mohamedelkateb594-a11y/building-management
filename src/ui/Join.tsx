@@ -29,7 +29,7 @@ export default function Join({ uid, email }: { uid: string; email: string }) {
   }, [uid, attempt]);
   if (failed) return <p role="alert">تعذر تحميل الطلب. <button onClick={() => retry(attempt + 1)}>إعادة المحاولة</button></p>;
   if (request === undefined) return <p>جارٍ التحميل…</p>;
-  if (request) return <section className="card"><h2>طلب التسجيل</h2><p>{request.status === 'rejected' ? 'تم رفض الطلب. تواصل مع مسؤول العمارة.' : request.status === 'approved' ? 'تمت الموافقة. سجل الخروج ثم ادخل مجددًا.' : 'طلبك قيد المراجعة من مسؤول العمارة.'}</p>{request.reason && <p>{request.reason}</p>}</section>;
+  if (request) return <section className="card"><h2>طلب التسجيل</h2><p>{request.status === 'rejected' ? 'تم رفض الطلب. تواصل مع مسؤول العمارة.' : request.status === 'approved' ? 'تمت الموافقة. سجل الخروج ثم ادخل مجددًا.' : 'طلبك قيد المراجعة من مسؤول العمارة.'}</p>{request.reason && <p>{request.reason}</p>}<button type="button" onClick={() => window.location.reload()}>تحديث حالة الطلب</button></section>;
   return <Form title="استكمال تسجيل المالك" submit="إرسال طلب الانضمام" onSubmit={async f => {
     const name = String(f.get('name')).trim(), phone = String(f.get('phone')).trim(), apartmentId = String(f.get('apartment'));
     if (!name || !/^[+0-9 -]{8,20}$/.test(phone) || !apartmentId) return 'راجع الاسم والموبايل والشقة.';
