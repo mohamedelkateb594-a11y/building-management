@@ -10,7 +10,8 @@ import Join from './ui/Join';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 
 export default function App() {
-  const [towerName] = useTowerName();
+  const [towerName,setTowerName] = useTowerName();
+  useEffect(()=>{const f=(e:Event)=>setTowerName((e as CustomEvent<string>).detail);window.addEventListener('tower-name-changed',f);return()=>window.removeEventListener('tower-name-changed',f);},[setTowerName]);
   const [user, setUser] = useState<User | null>();
   const [profile, setProfile] = useState<UserProfile>();
   const [error, setError] = useState('');
