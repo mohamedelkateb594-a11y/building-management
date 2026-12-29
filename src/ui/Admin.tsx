@@ -1,5 +1,6 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { db, storage } from '../firebase';
+import { getDownloadURL, ref } from 'firebase/storage';
 import { addExpense, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings, uploadInvoice } from '../finance/service';
 import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad } from './components';
 import { loadAdmin } from './data';
@@ -10,6 +11,16 @@ import type { TravelRequest } from '../models';
 
 const tabs = { home: 'الرئيسية', apartments: 'الشقق', record: 'تسجيل', requests: 'الطلبات', reports: 'التقارير' };
 const reportKinds = { monthly: 'شهري', annual: 'سنوي', revenue: 'الإيرادات', expenses: 'المصروفات', arrears: 'المتأخرات' };
+
+function ProofPreview({ path }: { path: string }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    let active = true;
+    void getDownloadURL(ref(storage, path)).then((value) => { if (active) setUrl(value); }).catch(() => {});
+    return () => { active = false; };
+  }, [path]);
+  return url ? <a href={url} target="_blank" rel="noreferrer">عرض صورة إثبات الدفع</a> : <small>جارٍ تحميل صورة الإثبات…</small>;
+}
 
 function Decide({ children, run }: { children: ReactNode; run: (s: 'approved' | 'rejected', reason: string) => Promise<unknown> }) {
   const [busy, setBusy] = useState(false);
@@ -165,7 +176,7 @@ export default function Admin({ uid }: { uid: string }) {
                 await (s === 'approved' ? approvePayment(db, r.id, uid) : rejectPayment(db, r.id, uid, reason));
                 await reload();
               }}>
-                شقة {number(r.apartmentId)} — {formatMoney(r.amount)} — {r.paidAt} — {methodLabel[r.method]} {r.reference && <bdi>{r.reference}</bdi>}
+                شقة {number(r.apartmentId)} — {formatMoney(r.amount)} — {r.paidAt} — {methodLabel[r.method]} {r.reference && <bdi>{r.reference}</bdi>} {r.proofPath && <ProofPreview path={r.proofPath} />}
               </Decide>))}</ul>}
         </section>
         <section className="card">
