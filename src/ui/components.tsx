@@ -92,7 +92,7 @@ export function Report({ table }: { table: Table }) {
 }
 
 /** Amount, date, method and operation number, shared by the owner request and the admin payment. */
-export function PaymentFields() {
+export function PaymentFields({ includeProof = true }: { includeProof?: boolean } = {}) {
   const [method, setMethod] = useState<PaymentMethod>('cash');
   return (<>
     <label>المبلغ (جنيه)<input name="amount" inputMode="decimal" required /></label>
@@ -101,7 +101,7 @@ export function PaymentFields() {
       {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{methodLabel[m]}</option>)}
     </select></label>
     <label>رقم العملية<input name="reference" dir="ltr" required={method !== 'cash'} /></label>
-    <label>صورة إثبات الدفع (اختياري)<input name="proof" type="file" accept="image/*" /></label>
+    {includeProof && <label>صورة إثبات الدفع (اختياري)<input name="proof" type="file" accept="image/*" /></label>}
   </>);
 }
 
