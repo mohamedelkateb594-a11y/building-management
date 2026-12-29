@@ -1,13 +1,20 @@
 // Runs the finance service against the emulators with A's real security rules.
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { doc, setDoc } from 'firebase/firestore';
 import { addMonths, currentPeriod } from '../src/finance/logic';
 import * as finance from '../src/finance/service';
 
+// Transactions against a cold emulator can exceed Vitest's 5s default.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
+
 let env: RulesTestEnvironment;
-const db = (uid: string) => env.authenticatedContext(uid).firestore() as any;
+const clients = new Map<string, any>();
+const db = (uid: string) => {
+  if (!clients.has(uid)) clients.set(uid, env.authenticatedContext(uid).firestore());
+  return clients.get(uid);
+};
 const now = currentPeriod();
 const start = addMonths(now, -2);
 const cash = (amount: number) => ({ amount, paidAt: `${now}-01`, method: 'cash' as const });
