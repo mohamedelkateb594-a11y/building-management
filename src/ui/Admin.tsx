@@ -171,7 +171,7 @@ export default function Admin({ uid }: { uid: string }) {
             const from = String(f.get('from'));
             const to = String(f.get('to'));
             if (!from || !to || to < from) return 'راجع فترة الإعفاء.';
-            await recordExemption(db, uid, apartmentId, apartment.ownerUid, from + '-01', to + '-31');
+            await recordExemption(db, uid, apartmentId, apartment.ownerUid, from, to);
             await reload();
           }}>
             <label>الشقة<select name="apartment" required>
