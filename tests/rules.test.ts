@@ -75,3 +75,11 @@ test('storage is isolated per apartment', async () => {
   await assertFails(getBytes(ref(st('o1'), 'apartments/a2/x.txt')));
   await assertFails(uploadString(ref(st('o1'), 'apartments/a1/y.txt'), 'y'));
 });
+
+test('owner adds a proof image to own apartment only, without replacing it', async () => {
+  const image = { contentType: 'image/png' };
+  const name = `proof-${Date.now()}`;
+  await assertFails(uploadString(ref(st('o1'), `apartments/a2/${name}`), 'x', 'raw', image));
+  await assertSucceeds(uploadString(ref(st('o1'), `apartments/a1/${name}`), 'x', 'raw', image));
+  await assertFails(uploadString(ref(st('o1'), `apartments/a1/${name}`), 'z', 'raw', image));
+});
