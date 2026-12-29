@@ -48,11 +48,15 @@ test('owner cannot change apartment, role or payments', async () => {
   await assertFails(updateDoc(doc(d, 'payments/p1'), { amount: 0 }));
 });
 
-test('travel request only for own apartment', async () => {
-  const d = db('o1');
-  const r = { ownerUid: 'o1', fromDate: '2027-01-01', toDate: '2027-01-05', status: 'pending' };
-  await assertSucceeds(setDoc(doc(d, 'travelRequests/t1'), { ...r, apartmentId: 'a1' }));
-  await assertFails(setDoc(doc(d, 'travelRequests/t2'), { ...r, apartmentId: 'a2' }));
+test('travel exemptions are admin-controlled and owners read only their apartment', async () => {
+  const owner = db('o1');
+  const admin = db('admin');
+  const r = { ownerUid: 'o1', fromDate: '2027-01-01', toDate: '2027-01-31', status: 'approved' };
+  await assertFails(setDoc(doc(owner, 'travelRequests/owner-created'), { ...r, apartmentId: 'a1' }));
+  await assertSucceeds(setDoc(doc(admin, 'travelRequests/admin-created'), { ...r, apartmentId: 'a1' }));
+  await assertSucceeds(getDoc(doc(owner, 'travelRequests/admin-created')));
+  await assertFails(getDoc(doc(db('o2'), 'travelRequests/admin-created')));
+  await assertFails(setDoc(doc(owner, 'travelRequests/owner-edited'), { ...r, apartmentId: 'a1' }));
 });
 
 test('admin cannot break one owner / one apartment', async () => {
