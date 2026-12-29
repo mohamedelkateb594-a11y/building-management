@@ -1,0 +1,42 @@
+name: Deploy Firebase
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build app
+        env:
+          VITE_FIREBASE_API_KEY: "AIzaSyCCldyShiWcrFYXK8Bnn-vCOWBVoABnGTA"
+          VITE_FIREBASE_AUTH_DOMAIN: "building-management-31291.firebaseapp.com"
+          VITE_FIREBASE_PROJECT_ID: "building-management-31291"
+          VITE_FIREBASE_STORAGE_BUCKET: "building-management-31291.firebasestorage.app"
+          VITE_FIREBASE_APP_ID: "1:456142844901:web:c9bea64fa17c1287cef50c"
+        run: npm run build
+
+      - name: Authenticate to Google Cloud
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          test -n "$FIREBASE_SERVICE_ACCOUNT"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
+
+      - name: Deploy Hosting and security rules
+        run: npx firebase-tools deploy --project building-management-31291 --only hosting,firestore:rules,storage

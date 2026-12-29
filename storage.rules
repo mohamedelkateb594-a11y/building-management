@@ -1,0 +1,15 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function me() { return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data; }
+    match /apartments/{apartmentId}/{file} {
+      allow read: if request.auth != null && (me().role == 'admin' || me().apartmentId == apartmentId);
+      allow write: if request.auth != null && me().role == 'admin'
+        && (request.resource == null || request.resource.size < 5 * 1024 * 1024);
+      // Owners may add (never replace or delete) a proof image for their own apartment.
+      allow create: if request.auth != null && me().apartmentId == apartmentId
+        && resource == null && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+  }
+}

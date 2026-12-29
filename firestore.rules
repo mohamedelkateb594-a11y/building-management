@@ -1,0 +1,114 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { return request.auth != null && me().role == 'admin'; }
+    function isOwner() { return request.auth != null && me().role == 'owner'; }
+    function isMine() { return isOwner() && resource.data.apartmentId == me().apartmentId; }
+    function isOwnNew() {
+      return isOwner() && request.resource.data.apartmentId == me().apartmentId
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.status == 'pending';
+    }
+    // yyyy-mm-dd: a malformed date would break statement calculation later.
+    function isDate(v) { return v is string && v.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'); }
+    function userAfter(uid) { return getAfter(/databases/$(database)/documents/users/$(uid)).data; }
+    function aptAfter(id) { return getAfter(/databases/$(database)/documents/apartments/$(id)).data; }
+
+    // One owner <-> one apartment: both documents must agree after every write.
+    match /users/{uid} {
+      function valid() {
+        let d = request.resource.data;
+        return (d.role == 'admin' && d.apartmentId == null)
+          || (d.role == 'owner' && d.apartmentId is string && aptAfter(d.apartmentId).ownerUid == uid);
+      }
+      function released() {
+        return resource.data.apartmentId == null || aptAfter(resource.data.apartmentId).ownerUid != uid;
+      }
+      allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow create: if isAdmin() && valid();
+      allow update: if isAdmin() && valid()
+        && (resource.data.apartmentId == request.resource.data.apartmentId || released());
+      allow delete: if isAdmin() && released();
+    }
+
+    match /apartments/{id} {
+      function linked() {
+        let o = request.resource.data.ownerUid;
+        return o == null || userAfter(o).apartmentId == id;
+      }
+      function oldReleased() {
+        let old = resource.data.ownerUid;
+        return old == null || old == request.resource.data.ownerUid
+          || !existsAfter(/databases/$(database)/documents/users/$(old))
+          || userAfter(old).apartmentId != id;
+      }
+      allow read: if isAdmin() || (request.auth != null && resource.data.ownerUid == request.auth.uid);
+      allow create: if isAdmin() && linked();
+      allow update: if isAdmin() && linked() && oldReleased();
+      allow delete: if isAdmin() && resource.data.ownerUid == null;
+    }
+
+    match /building/{id} {
+      allow read: if isAdmin() || isOwner();
+      allow write: if isAdmin();
+    }
+    match /floors/{id} {
+      allow read: if isAdmin() || isOwner();
+      allow write: if isAdmin();
+    }
+    match /financeSettings/{id} {
+      allow read: if isAdmin() || isOwner();
+      allow write: if isAdmin();
+    }
+    match /subscriptions/{id} {
+      allow read: if isAdmin() || isMine();
+      allow create, update: if isAdmin();
+    }
+    // Payments are immutable once recorded.
+    match /payments/{id} {
+      allow read: if isAdmin() || isMine();
+      allow create: if isAdmin();
+    }
+    match /paymentRequests/{id} {
+      allow read: if isAdmin() || (isMine() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isOwnNew()
+        && request.resource.data.keys().hasOnly(['apartmentId', 'ownerUid', 'status', 'amount', 'paidAt', 'method', 'reference', 'proofPath'])
+        && request.resource.data.amount is int && request.resource.data.amount > 0
+        && isDate(request.resource.data.paidAt)
+        && request.resource.data.method in ['cash', 'vodafone_cash', 'instapay']
+        && (!('proofPath' in request.resource.data)
+          || request.resource.data.proofPath.matches('^apartments/' + me().apartmentId + '/[^/]+$'));
+      allow update: if isAdmin();
+    }
+    // Duplicate operation-number lock. Owners may only add one together with their new request.
+    match /transactionRefs/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin() || (isOwner()
+        && !exists(/databases/$(database)/documents/paymentRequests/$(request.resource.data.requestId))
+        && getAfter(/databases/$(database)/documents/paymentRequests/$(request.resource.data.requestId)).data.ownerUid == request.auth.uid);
+    }
+    match /financeAccounts/{id} {
+      allow read, create, update: if isAdmin();
+    }
+    // Owners may view all building expenses and categories; only admins can manage them.
+    match /expenseCategories/{id} {
+      allow read: if isAdmin() || isOwner();
+      allow create, update, delete: if isAdmin();
+    }
+    match /financialLog/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.byUid == request.auth.uid;
+    }
+    match /expenses/{id} {
+      allow read: if isAdmin() || isOwner();
+      allow create, update: if isAdmin();
+    }
+    // Travel exemptions are exclusively administered by the building admin.
+    // Owners can see their own apartment's recorded exemption status, but cannot submit or decide it.
+    match /travelRequests/{id} {
+      allow read: if isAdmin() || (isMine() && resource.data.ownerUid == request.auth.uid);
+      allow create, update, delete: if isAdmin();
+    }
+  }
+}
