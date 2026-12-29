@@ -1,6 +1,6 @@
 // Pure calculations (no Firebase), shared by the service, the UI and the reports.
 import type { Subscription, Payment, TravelRequest } from '../models';
-import { PAYMENT_METHODS, type FinanceSettings, type PaymentInput } from './types';
+import { MAX_ADVANCE_MONTHS, PAYMENT_METHODS, type FinanceSettings, type PaymentInput } from './types';
 
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -130,9 +130,12 @@ export function cleanPayment(p: PaymentInput): PaymentInput {
   if (!PAYMENT_METHODS.includes(p.method)) throw new Error('invalid-method');
   const reference = p.reference?.trim();
   if (!reference && p.method !== 'cash') throw new Error('reference-required');
+  const periods = [...new Set(p.periods ?? [])].sort();
+  if (periods.length > MAX_ADVANCE_MONTHS || periods.some((x) => !PERIOD.test(x))) throw new Error('invalid-period');
   return {
     amount: p.amount, paidAt: p.paidAt, method: p.method,
     ...(reference ? { reference } : {}), ...(p.proofPath ? { proofPath: p.proofPath } : {}),
+    ...(periods.length ? { periods } : {}),
   };
 }
 

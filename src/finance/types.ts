@@ -5,6 +5,9 @@ export const DEFAULT_MONTHLY_FEE = 10_000; // 100 EGP
 export const MAX_ADVANCE_MONTHS = 24;
 export const PAYMENT_METHODS = ['cash', 'vodafone_cash', 'instapay'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+export const EXPENSE_CATEGORIES = [
+  'كهرباء السلم', 'النظافة', 'صيانة الأسانسير', 'السباكة', 'الإصلاحات', 'الكاميرات', 'أخرى',
+] as const;
 
 export interface FinanceSettings { startPeriod: string; monthlyFee: number } // periods are yyyy-mm
 
@@ -12,6 +15,7 @@ export interface PaymentInput {
   amount: number; paidAt: string; method: PaymentMethod;
   reference?: string; // required except for cash
   proofPath?: string;
+  periods?: string[]; // months the payer asked to cover
 }
 export interface PaymentRequest extends PaymentInput {
   apartmentId: string; ownerUid: string; status: 'pending' | 'approved' | 'rejected'; rejectReason?: string;
