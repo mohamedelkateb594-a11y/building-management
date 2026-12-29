@@ -6,7 +6,7 @@ export const MAX_ADVANCE_MONTHS = 24;
 export const PAYMENT_METHODS = ['cash', 'vodafone_cash', 'instapay'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
-export interface FinanceSettings { startPeriod: string; monthlyFee: number } // periods are yyyy-mm
+export interface FinanceSettings { startPeriod: string; monthlyFee: number; openingBalance?: number } // periods are yyyy-mm
 
 export interface PaymentInput {
   amount: number; paidAt: string; method: PaymentMethod;
