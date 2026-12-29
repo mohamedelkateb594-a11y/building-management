@@ -35,6 +35,15 @@ export default function Owner({ profile, uid }: { profile: UserProfile; uid: str
           </ul>
           {!payments.length && <p>لا توجد دفعات.</p>}
         </section>
+        <section className="card">
+          <h2>مصروفات العمارة</h2>
+          <ul className="list">
+            {[...data.expenses].sort((a, b) => b.spentAt.localeCompare(a.spentAt)).map((e, i) => (
+              <li key={i}><span>{e.spentAt} · {e.category} · {e.description}</span><b>{formatMoney(e.amount)}</b></li>
+            ))}
+          </ul>
+          {!data.expenses.length && <p>لا توجد مصروفات مسجلة.</p>}
+        </section>
       </>}
       {tab === 'statement' && (s ? <Report table={statementTable(data.apartmentNumber, s)} /> : unavailable)}
       {tab === 'requests' && <>
