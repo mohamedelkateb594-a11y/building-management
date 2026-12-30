@@ -94,3 +94,13 @@ header h1 { flex:1; margin:0; }
 .top-search { padding:.5rem 1rem 0; }
 .top-search .search-box { display:block; border:1px solid #b8c8c6; }
 .top-search input { width:100%; border:0; background:transparent; }
+
+/* Apartment detail: compact RTL identity and owner cards */
+.apartment-detail { background:var(--card); color:var(--text); border:1px solid #a8d7d1; padding:1rem; margin:1rem 0; }
+.apartment-detail h2 { color:var(--brand); font-size:1.35rem; text-align:center; }
+.apartment-floor { text-align:center; color:var(--muted); margin:.2rem 0 1rem; }
+.apartment-info { display:flex; flex-direction:column; gap:.2rem; padding:.8rem 1rem; border:1px solid #c5e1dd; border-radius:14px; background:#f0f8f7; margin-top:.5rem; overflow-wrap:anywhere; }
+.apartment-info span { color:var(--muted); font-size:.9rem; }
+.apartment-info strong { font-size:1.35rem; color:#006b63; }
+.apartment-info.owner-info { background:#dff2ee; }
+.apartment-info.owner-info strong { color:var(--text); }
