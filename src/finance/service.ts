@@ -286,3 +286,12 @@ export function saveOpeningBalance(db: Firestore, adminUid: string, openingBalan
     tx.update(ref, { openingBalance });
   });
 }
+
+/** Snapshot existing months before changing the rate, effective next month. */
+export async function saveApartmentRate(db: Firestore, apartmentId: string, amount: number) {
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('invalid-amount');
+  await generateSubscriptions(db, [apartmentId]);
+  await setDoc(doc(db, COLLECTIONS.apartments, apartmentId), {
+    monthlyRate: amount, rateFrom: addMonths(currentPeriod(), 1)
+  }, { merge: true });
+}
