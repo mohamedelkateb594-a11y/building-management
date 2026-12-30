@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { db } from '../firebase';
 import { addExpense, decideTravel, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings, saveOpeningBalance } from '../finance/service';
 import { reverseExpense, reversePayment } from '../finance/corrections';
-import { Form, Loading, PaymentFields, readPayment, Report, Tabs, useLoad } from './components';
+import { Form, Loading, PaymentFields, readPayment, Report, useLoad } from './components';
 import { loadAdmin } from './data';
 import { errorText, formatMoney, methodLabel, parseMoney, statusLabel, today } from './format';
 import Manage from './Manage';
@@ -97,6 +97,7 @@ export default function Admin({ uid }: { uid: string }) {
   return (
     <>
       <Drawer open={menu} close={()=>setMenu(false)} items={[
+        {label:'الرئيسية',action:()=>{setTab('home');setSelected('');setManaging(false);}},
         {label:'اسم البرج',action:()=>{setNameSettings(true);setTab('settings');}},
         {label:'إدارة الأدوار والشقق والملاك',action:()=>{setTab('apartments');setManaging(true);setSelected('');}},
         {label:'المصروفات والإيرادات',action:()=>{setTab('record');setNameSettings(false);}},
@@ -105,7 +106,7 @@ export default function Admin({ uid }: { uid: string }) {
         {label:'التقارير',action:()=>{setTab('reports');setNameSettings(false);}}
       ]} />
       <button className="settings-launch no-print" onClick={()=>setMenu(true)}>⚙ القائمة والإعدادات</button>
-      <Tabs tabs={tabs} value={tab} onChange={(t) => { setTab(t); setSelected(''); setManaging(false);setNameSettings(false); }} />
+
       {failed && <p role="alert">تعذر تحديث البيانات، المعروض قد يكون قديمًا.</p>}
       {data.generationFailed && <p role="alert">تعذر إنشاء اشتراكات بعض الأشهر.</p>}
       {finance === 'blocked' && <p className="card" role="alert">قواعد صلاحيات النظام المالي غير مفعّلة بعد (docs/finance.md). الأرقام المعتمدة عليها لا تظهر.</p>}
@@ -152,7 +153,8 @@ export default function Admin({ uid }: { uid: string }) {
         <button onClick={() => setManaging(false)}>رجوع للشقق</button>
         <Manage data={data} reload={reload} />
       </> : current ? <>
-        <button className="no-print" onClick={() => setSelected('')}>رجوع للشقق</button>
+        <button className="no-print" onClick={() => {setSelected('');setTab('home');}}>رجوع للشقق</button>
+        <button className="no-print" onClick={()=>{setManaging(true);}}>تعديل بيانات الشقة والمالك</button>
         <section className="apartment-detail"><h2>شقة {current.number}</h2><p>{owner(current.ownerUid)}</p></section>
         <div className="debt-card"><span>الرصيد المتأخر</span><strong>{statement ? money(statement.totalDue) : '—'}</strong></div>
         {ready && current.ownerUid && <Form title="تسديد دفعة للمالك" submit="تأكيد التسديد" onSubmit={async f=>{const input=readPayment(f);if(!input)return 'أدخل مبلغًا صحيحًا.';await recordPayment(db,current.id,uid,input);await reload();}}><PaymentFields /></Form>}
