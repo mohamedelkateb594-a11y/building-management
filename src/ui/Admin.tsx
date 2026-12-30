@@ -73,12 +73,9 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
   useEffect(() => {
     if (!fundOpen) return;
     const oldOverflow = document.body.style.overflow;
-    const oldTouchAction = document.body.style.touchAction;
     document.body.style.overflow = 'hidden';
-    document.body.style.touchAction = 'none';
     return () => {
       document.body.style.overflow = oldOverflow;
-      document.body.style.touchAction = oldTouchAction;
     };
   }, [fundOpen]);
   const startFundDrag = (e: React.PointerEvent<HTMLDivElement>) => {
