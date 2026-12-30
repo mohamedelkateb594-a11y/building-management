@@ -9,7 +9,7 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export interface FinanceSettings { startPeriod: string; monthlyFee: number; openingBalance?: number } // periods are yyyy-mm
 
 export interface PaymentInput {
-  amount: number; paidAt: string; method: PaymentMethod;
+  amount: number; paidAt: string; method: PaymentMethod; notes?: string;
   reference?: string; // required except for cash
   proofPath?: string;
 }
@@ -18,7 +18,7 @@ export interface PaymentRequest extends PaymentInput {
 }
 /** One document per month covered by a payment. */
 export interface PaymentRecord extends Payment {
-  method: PaymentMethod; reference?: string; proofPath?: string; requestId?: string; recordedBy: string;
+  method: PaymentMethod; reference?: string; proofPath?: string; notes?: string; requestId?: string; recordedBy: string;
 }
 export interface ExpenseRecord extends Expense {
   name: string; category: string; recordedBy: string; invoicePath?: string;
