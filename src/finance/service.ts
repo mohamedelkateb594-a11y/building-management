@@ -123,6 +123,7 @@ function applyPayment(
         apartmentId, subscriptionId: subId, amount: part.amount, paidAt: data.paidAt, method: data.method,
         recordedBy: adminUid, ...(data.reference ? { reference: data.reference } : {}), ...(requestId ? { requestId } : {}),
         ...(data.proofPath ? { proofPath: data.proofPath } : {}),
+        ...(data.notes ? { notes: data.notes } : {}),
       };
       tx.set(doc(collection(db, COLLECTIONS.payments)), record);
     }
