@@ -40,6 +40,7 @@ export async function generateSubscriptions(db: Firestore, apartmentIds: string[
   const settings = await getSettings(db);
   const periods = periodsBetween(settings.startPeriod, currentPeriod());
   for (const apartmentId of apartmentIds) {
+    const apartment = (await getDocFromServer(doc(db, COLLECTIONS.apartments, apartmentId))).data();
     const have = new Set((await byApartment<Subscription>(db, COLLECTIONS.subscriptions, apartmentId)).map((s) => s.period));
     const missing = periods.filter((p) => !have.has(p));
     // Two admin sessions may generate the same month concurrently. Re-read inside
@@ -50,7 +51,7 @@ export async function generateSubscriptions(db: Firestore, apartmentIds: string[
         const refs = chunk.map(period => doc(db, COLLECTIONS.subscriptions, subscriptionId(apartmentId, period)));
         const existing = await Promise.all(refs.map(ref => tx.get(ref)));
         existing.forEach((snap, index) => {
-          if (!snap.exists()) tx.set(refs[index], { apartmentId, period: chunk[index], amount: settings.monthlyFee });
+          if (!snap.exists()) tx.set(refs[index], { apartmentId, period: chunk[index], amount: apartment?.monthlyRate !== undefined && apartment?.rateFrom && chunk[index] >= apartment.rateFrom ? apartment.monthlyRate : settings.monthlyFee });
         });
       });
     }
@@ -70,7 +71,8 @@ export async function getStatement(db: Firestore, apartmentId: string, ownerUid?
     byApartment<PaymentRecord>(db, COLLECTIONS.payments, apartmentId),
     byApartment<TravelRequest>(db, COLLECTIONS.travelRequests, apartmentId, ownerUid),
   ]);
-  return buildStatement({ apartmentId, settings, current: currentPeriod(), through, subscriptions, payments, requests });
+  const apartment = (await getDocFromServer(doc(db, COLLECTIONS.apartments, apartmentId))).data();
+  return buildStatement({ apartmentId, settings, current: currentPeriod(), through, subscriptions, payments, requests, rate: apartment });
 }
 
 export async function requestPayment(db: Firestore, apartmentId: string, ownerUid: string, input: PaymentInput) {
@@ -121,7 +123,7 @@ function applyPayment(
       }
       const record: PaymentRecord = {
         apartmentId, subscriptionId: subId, amount: part.amount, paidAt: data.paidAt, method: data.method,
-        recordedBy: adminUid, ...(data.reference ? { reference: data.reference } : {}), ...(requestId ? { requestId } : {}),
+        recordedBy: adminUid, ...(data.notes ? { notes: data.notes } : {}), ...(data.reference ? { reference: data.reference } : {}), ...(requestId ? { requestId } : {}),
         ...(data.proofPath ? { proofPath: data.proofPath } : {}),
       };
       tx.set(doc(collection(db, COLLECTIONS.payments)), record);
@@ -283,4 +285,13 @@ export function saveOpeningBalance(db: Firestore, adminUid: string, openingBalan
       { before: before.data()?.openingBalance ?? 0, after: openingBalance });
     tx.update(ref, { openingBalance });
   });
+}
+
+/** Snapshot existing months before changing the rate, effective next month. */
+export async function saveApartmentRate(db: Firestore, apartmentId: string, amount: number) {
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('invalid-amount');
+  await generateSubscriptions(db, [apartmentId]);
+  await setDoc(doc(db, COLLECTIONS.apartments, apartmentId), {
+    monthlyRate: amount, rateFrom: addMonths(currentPeriod(), 1)
+  }, { merge: true });
 }

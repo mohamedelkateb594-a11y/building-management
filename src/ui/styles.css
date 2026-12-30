@@ -74,3 +74,15 @@ main { max-width:48rem; }
 .add-room { border:2px dashed var(--brand); color:var(--brand); font-size:1.5rem; }
 .tower-entry { text-align:center; font-size:2.4rem; padding:.5rem; }
 .wide { width:100%; margin-top:.6rem; border-radius:16px; }
+
+/* Dashboard cards */
+.balance-hero { width:100%; text-align:start; border:0; align-items:flex-start; color:white; cursor:pointer; }
+.balance-hero strong { font-size:2.3rem; }
+.debt-card { display:flex; flex-direction:column; align-items:flex-start; gap:.4rem; width:100%; background:#fbe9e7; color:#b52b28; border:1px solid #edc1be; border-radius:20px; padding:1rem; margin:.6rem 0 1rem; }
+.debt-card strong { font-size:1.65rem; }
+.search-box { display:block; background:white; border-radius:16px; padding:.65rem 1rem; color:#53636b; }
+.search-box input { width:100%; border:0; background:transparent; }
+.filter-row { display:flex; gap:.5rem; margin:.7rem 0; }
+.filter-row button { flex:1; border-radius:14px; }
+.filter-row button[aria-pressed=true] { background:#006e65; color:white; }
+.apartment-detail { background:linear-gradient(110deg,#0aa99a,#00675e); color:white; border-radius:20px; padding:1rem; }

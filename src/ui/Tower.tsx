@@ -18,7 +18,7 @@ export function Drawer({open,close,items}:{open:boolean;close:()=>void;items:{la
  return <div className="drawer-overlay no-print" onClick={close}><aside className="drawer" role="dialog" aria-modal="true" aria-label="القائمة" onClick={e=>e.stopPropagation()}><div className="drawer-head"><strong>القائمة والإعدادات</strong><button onClick={close} aria-label="إغلاق">×</button></div>{items.map(i=><button className="drawer-item" key={i.label} onClick={()=>{close();i.action();}}>{i.label} ‹</button>)}</aside></div>;
 }
 export function Tower({name,floors,apartments,owner,selected,onSelect,editable=false,reload}:{name:string;floors:(Floor & {id:string})[];apartments:(Apartment & {id:string})[];owner:(id:string|null)=>string;selected?:string|null;onSelect?:(id:string)=>void;editable?:boolean;reload?:()=>Promise<void>}) {
- const [all,setAll]=useState(false);const [adding,setAdding]=useState<string|null>(null);
+ const [all,setAll]=useState(true);const [adding,setAdding]=useState<string|null>(null);
  const sorted=[...floors].sort((a,b)=>b.number-a.number);
  return <section className="tower-section"><h2>🏢 سكان العمارة</h2><p className="muted">تعرّف على جيرانك</p><div className="tower"><div className="tower-roof"><span>🌳</span><strong>{name}</strong><span>🌳</span></div>
  {(all?sorted:sorted.slice(0,3)).map(f=><div className="tower-floor" key={f.id}><div className="floor-label">الدور {f.number}</div><div className="floor-rooms">{apartments.filter(a=>a.floorId===f.id).sort((a,b)=>a.number.localeCompare(b.number,undefined,{numeric:true})).map(a=><button key={a.id} className={'room '+(selected===a.id?'my-room':'')} onClick={()=>onSelect?.(a.id)} disabled={!onSelect}><b>{a.number}</b><span>{a.ownerUid?owner(a.ownerUid):'شقة شاغرة'}</span></button>)}

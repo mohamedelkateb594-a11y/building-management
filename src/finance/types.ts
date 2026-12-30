@@ -11,6 +11,7 @@ export interface FinanceSettings { startPeriod: string; monthlyFee: number; open
 export interface PaymentInput {
   amount: number; paidAt: string; method: PaymentMethod;
   reference?: string; // required except for cash
+  notes?: string;
   proofPath?: string;
 }
 export interface PaymentRequest extends PaymentInput {
@@ -18,7 +19,7 @@ export interface PaymentRequest extends PaymentInput {
 }
 /** One document per month covered by a payment. */
 export interface PaymentRecord extends Payment {
-  method: PaymentMethod; reference?: string; proofPath?: string; requestId?: string; recordedBy: string;
+  method: PaymentMethod; reference?: string; notes?: string; proofPath?: string; requestId?: string; recordedBy: string;
 }
 export interface ExpenseRecord extends Expense {
   name: string; category: string; recordedBy: string; invoicePath?: string;

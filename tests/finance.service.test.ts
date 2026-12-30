@@ -37,6 +37,7 @@ beforeEach(async () => {
     const d = c.firestore() as any;
     await setDoc(doc(d, 'users/admin'), { name: 'A', role: 'admin', apartmentId: null });
     await setDoc(doc(d, 'users/o1'), { name: '1', role: 'owner', apartmentId: 'a1' });
+    await setDoc(doc(d, 'apartments/a1'), { number: '1', floorId: 'f1', ownerUid: 'o1' });
   });
   await finance.saveSettings(db('admin'), 'admin', start);
 });

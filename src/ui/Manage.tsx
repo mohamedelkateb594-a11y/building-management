@@ -1,9 +1,16 @@
+import { useState } from 'react';
+import { collection, doc, writeBatch } from 'firebase/firestore';
+import { db } from '../firebase';
+import { COLLECTIONS } from '../models';
 import type { AdminData } from './data';
 import { Form } from './components';
 import { addApartment, addFloor, editApartment, editOwner } from './building';
 import { byNumber } from './reports';
 
 export default function Manage({ data, reload }: { data: AdminData; reload: () => Promise<void> }) {
+  const [drafts,setDrafts] = useState<{floorId:string;number:string}[]>([]);
+  const [draftError,setDraftError] = useState('');
+  const [saving,setSaving] = useState(false);
   const floors = [...data.floors].sort((a, b) => a.number - b.number);
   const apartments = [...data.ledger.apartments].sort(byNumber);
   const owners = data.users.filter((u) => u.role === 'owner');
@@ -25,6 +32,28 @@ export default function Manage({ data, reload }: { data: AdminData; reload: () =
         }}><label>رقم الدور<input name="number" type="number" min="0" step="1" required /></label></Form>
       </details>
 
+      <details className="card"><summary>تجهيز شقق جديدة قبل الحفظ</summary>
+        <p>الإزالة هنا للشقق الجديدة غير المحفوظة فقط. الشقق المسجلة لا تُحذف.</p>
+        {[...floors].reverse().map(f=><section className="card" key={f.id}>
+          <h3>الدور {f.number}</h3>
+          {drafts.map((d,i)=>d.floorId===f.id && <div className="actions" key={i}>
+            <input aria-label="رقم الشقة" value={d.number} placeholder="رقم الشقة" onChange={e=>setDrafts(old=>old.map((v,j)=>j===i?{...v,number:e.target.value}:v))}/>
+            <button onClick={()=>setDrafts(old=>old.filter((_,j)=>j!==i))} aria-label="إزالة الشقة الجديدة">🗑</button>
+          </div>)}
+          <button onClick={()=>setDrafts(old=>[...old,{floorId:f.id,number:''}])}>＋ إضافة شقة</button>
+        </section>)}
+        {draftError && <p role="alert">{draftError}</p>}
+        <button disabled={saving || !drafts.length} onClick={async()=>{
+          const numbers=drafts.map(d=>d.number.trim());
+          if(numbers.some(n=>!n || taken(n)) || new Set(numbers).size!==numbers.length){setDraftError('راجع أرقام الشقق: يجب ألا تتكرر أو تكون فارغة.');return;}
+          setSaving(true);setDraftError('');
+          try{
+            const batch=writeBatch(db);
+            drafts.forEach((d,i)=>batch.set(doc(collection(db,COLLECTIONS.apartments)),{floorId:d.floorId,number:numbers[i],ownerUid:null}));
+            await batch.commit();setDrafts([]);await reload();
+          }catch{setDraftError('تعذر الحفظ، حاول مرة أخرى.');}finally{setSaving(false);}
+        }}>حفظ الشقق الجديدة</button>
+      </details>
       <details className="card"><summary>إضافة شقة</summary>
         {!floors.length ? <p>أضف دورًا أولًا.</p> :
           <Form title="شقة جديدة" submit="إضافة" onSubmit={async (f) => {
