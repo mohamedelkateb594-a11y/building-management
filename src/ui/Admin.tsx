@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { db } from '../firebase';
 import { addExpense, decideTravel, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings, saveOpeningBalance, saveApartmentRate, setApartmentExempt } from '../finance/service';
 import { reverseExpense, reversePayment } from '../finance/corrections';
@@ -69,6 +69,28 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
   const [debtList,setDebtList]=useState(false);
   const [fundOpen,setFundOpen]=useState(false);
   const [fundFilter,setFundFilter]=useState<'all'|'income'|'expense'|'adjustment'|'cash'|'bank'>('all');
+  const fundDragStart = useRef<number | null>(null);
+  useEffect(() => {
+    if (!fundOpen) return;
+    const oldOverflow = document.body.style.overflow;
+    const oldTouchAction = document.body.style.touchAction;
+    document.body.style.overflow = 'hidden';
+    document.body.style.touchAction = 'none';
+    return () => {
+      document.body.style.overflow = oldOverflow;
+      document.body.style.touchAction = oldTouchAction;
+    };
+  }, [fundOpen]);
+  const startFundDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    fundDragStart.current = e.clientY;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const endFundDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (fundDragStart.current === null) return;
+    const distance = e.clientY - fundDragStart.current;
+    fundDragStart.current = null;
+    if (distance > 80) setFundOpen(false);
+  };
   const { data, failed, reload } = useLoad(loadAdmin);
   if (!data) return <Loading failed={failed} retry={reload} />;
 
@@ -166,8 +188,8 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
 
       {fundOpen && <div className="fund-overlay" onClick={()=>setFundOpen(false)}>
         <section className="fund-sheet" role="dialog" aria-modal="true" aria-label="كشف حساب العمارة" onClick={e=>e.stopPropagation()}>
-          <div className="fund-grabber" />
-          <div className="fund-heading"><h2>كشف حساب العمارة</h2><button onClick={()=>setFundOpen(false)} aria-label="إغلاق">×</button></div>
+          <div className="fund-grabber" role="button" tabIndex={0} aria-label="اسحب لأسفل لإغلاق كشف الحساب" onPointerDown={startFundDrag} onPointerUp={endFundDrag} onKeyDown={e=>{if(e.key==='Enter'||e.key===' ')setFundOpen(false);}} />
+          <div className="fund-heading" onPointerDown={startFundDrag} onPointerUp={endFundDrag}><h2>كشف حساب العمارة</h2><button onClick={()=>setFundOpen(false)} aria-label="إغلاق">×</button></div>
           <div className="fund-balance"><span>الرصيد الحالي</span><strong>{money(d.net+openingBalance)} <small>EGP</small></strong></div>
           <div className="fund-summary"><span className="fund-in">+ {money(fundIncome)}</span><span className="fund-out">− {money(fundExpense)}</span><span>آخر 6 أشهر · {fundEntries.length} حركة</span></div>
           <div className="fund-filters">{([{k:'all',t:'الكل'},{k:'income',t:'دخل'},{k:'expense',t:'مصروف'},{k:'adjustment',t:'تعديلات'},{k:'cash',t:'نقد'},{k:'bank',t:'البنك'}] as const).map(x=><button key={x.k} aria-pressed={fundFilter===x.k} onClick={()=>setFundFilter(x.k)}>{x.t}</button>)}</div>
