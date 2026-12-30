@@ -107,10 +107,10 @@ export function statementTable(apartmentNumber: string, s: Statement, current = 
   };
 }
 
-export function paymentsTable(apartmentNumber: string, payments: (Payment & { method?: string; reference?: string })[], methods: Record<string, string>): Table {
+export function paymentsTable(apartmentNumber: string, payments: (Payment & { method?: string; reference?: string; notes?: string })[], methods: Record<string, string>): Table {
   const list = [...payments].sort((a, b) => b.paidAt.localeCompare(a.paidAt));
   return {
-    title: `دفعات شقة ${apartmentNumber}`, columns: ['التاريخ', 'الشهر', 'الطريقة', 'رقم العملية', 'المبلغ'],
-    rows: list.map((p) => [p.paidAt, p.subscriptionId.slice(-7), methods[p.method ?? ''] ?? '', p.reference ?? '', { money: p.amount }]),
+    title: `دفعات شقة ${apartmentNumber}`, columns: ['التاريخ', 'الشهر', 'الطريقة', 'رقم العملية', 'المبلغ', 'ملاحظات'],
+    rows: list.map((p) => [p.paidAt, p.subscriptionId.slice(-7), methods[p.method ?? ''] ?? '', p.reference ?? '', { money: p.amount }, p.notes ?? '']),
   };
 }
