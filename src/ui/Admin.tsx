@@ -105,13 +105,13 @@ export default function Admin({ uid }: { uid: string }) {
         {label:'الطلبات والإعفاءات',action:()=>{setTab('requests');setNameSettings(false);}},
         {label:'التقارير',action:()=>{setTab('reports');setNameSettings(false);}}
       ]} />
-      <button className="settings-launch no-print" onClick={()=>setMenu(true)}>⚙ القائمة والإعدادات</button>
 
       {failed && <p role="alert">تعذر تحديث البيانات، المعروض قد يكون قديمًا.</p>}
       {data.generationFailed && <p role="alert">تعذر إنشاء اشتراكات بعض الأشهر.</p>}
       {finance === 'blocked' && <p className="card" role="alert">قواعد صلاحيات النظام المالي غير مفعّلة بعد (docs/finance.md). الأرقام المعتمدة عليها لا تظهر.</p>}
 
       {tab === 'home' && <>
+        <label className="search-box">بحث عن اسم أو رقم شقة<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="ابحث هنا" /></label>
         
         <button className="balance-hero" onClick={()=>{setKind('monthly');setTab('reports');}}><span>رصيد صندوق العمارة</span><strong>{money(d.net+(ledger.settings?.openingBalance??0))}</strong><span>اضغط لكشف حساب العمارة ‹</span></button>
         <button className="debt-card" onClick={()=>setDebtList(!debtList)}><span>ديون على السكان</span><strong>{money(d.due)}</strong><small>{count(d.unpaid)} شقة مديونة ‹</small></button>
@@ -135,7 +135,6 @@ export default function Admin({ uid }: { uid: string }) {
           <label>شهر البداية<input name="start" type="month" required /></label>
           <label>الاشتراك الشهري (جنيه)<input name="fee" inputMode="decimal" required /></label>
         </Form>}
-        <label className="search-box">بحث عن اسم أو رقم شقة<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="ابحث هنا" /></label>
         <div className="filter-row">{(['all','due','paid'] as const).map(k=><button key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{({all:'الكل',due:'ديون',paid:'مدفوعة'})[k]}</button>)}</div>
         <h2>الشقق · {apartments.length} شقة</h2>
         <Tower name={towerName} floors={floors} apartments={apartments.filter(a=>(a.number.includes(search.trim()) || owner(a.ownerUid).includes(search.trim())) && (filter==='all' || (ready && (filter==='due' ? (statements(ledger).get(a.id)?.totalDue??0)>0 : (statements(ledger).get(a.id)?.totalDue??0)===0))))} owner={owner} onSelect={(id)=>{setSelected(id);setTab('apartments');}} editable reload={reload}/>
