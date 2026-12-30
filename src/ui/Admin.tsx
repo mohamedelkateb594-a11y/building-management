@@ -92,11 +92,12 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
 
   const openingBalance = ledger.settings?.openingBalance ?? 0;
   const fundCutoff = (() => { const d = new Date(); d.setMonth(d.getMonth() - 5, 1); return d.toISOString().slice(0, 7); })();
-  const fundEntries = [
+  const allFundEntries = [
     ...ledger.payments.map(p => ({ id:p.id, date:p.paidAt, label:(p as typeof p & {reversalOf?:string}).reversalOf ? 'تصحيح دفعة (قيد عكسي)' : 'دفعة اشتراك', income:p.amount, expense:0, method:(p as typeof p & {method?:string}).method ?? '', adjustment:!!(p as typeof p & {reversalOf?:string}).reversalOf })),
     ...ledger.expenses.map(e => ({ id:e.id, date:e.spentAt, label:(e as typeof e & {reversalOf?:string}).reversalOf ? 'تصحيح مصروف (قيد عكسي)' : e.description, income:0, expense:e.amount, method:'', adjustment:!!(e as typeof e & {reversalOf?:string}).reversalOf })),
-  ].filter(e=>e.date.slice(0,7)>=fundCutoff).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
-  let runningFund = openingBalance;
+  ].sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+  const fundEntries = allFundEntries.filter(e=>e.date.slice(0,7)>=fundCutoff);
+  let runningFund = openingBalance + allFundEntries.filter(e=>e.date.slice(0,7)<fundCutoff).reduce((s,e)=>s+e.income-e.expense,0);
   const fundWithBalance = fundEntries.map(e=>{ runningFund += e.income-e.expense; return {...e,balance:runningFund}; }).reverse();
   const visibleFundEntries = fundWithBalance.filter(e=>{
     if(fundFilter==='income') return e.income>0;
@@ -171,7 +172,7 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
           <div className="fund-filters">{([{k:'all',t:'الكل'},{k:'income',t:'دخل'},{k:'expense',t:'مصروف'},{k:'adjustment',t:'تعديلات'},{k:'cash',t:'نقد'},{k:'bank',t:'البنك'}] as const).map(x=><button key={x.k} aria-pressed={fundFilter===x.k} onClick={()=>setFundFilter(x.k)}>{x.t}</button>)}</div>
           <div className="fund-table-wrap"><table className="fund-table"><thead><tr><th>التاريخ</th><th>البيان</th><th>دخل</th><th>خرج</th><th>الرصيد</th></tr></thead>
             <tbody>
-              <tr><td>—</td><td>رصيد افتتاحي</td><td>—</td><td>—</td><td>{money(openingBalance)}</td></tr>
+              <tr><td>—</td><td>رصيد أول المدة</td><td>—</td><td>—</td><td>{money(openingBalance)}</td></tr>
               {visibleFundEntries.map(e=><tr key={e.id}><td>{e.date.slice(5).replace('-', '/')}</td><td>{e.label}</td><td className="fund-in">{e.income?'+ '+money(e.income):'—'}</td><td className="fund-out">{e.expense?'− '+money(e.expense):'—'}</td><td>{money(e.balance)}</td></tr>)}
               {!visibleFundEntries.length && <tr><td colSpan={5}>لا توجد حركات في هذا التصنيف خلال آخر 6 أشهر.</td></tr>}
             </tbody></table></div>
