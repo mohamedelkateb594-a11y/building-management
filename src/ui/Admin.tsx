@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { db } from '../firebase';
 import { addExpense, decideTravel, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings, saveOpeningBalance } from '../finance/service';
 import { reverseExpense, reversePayment } from '../finance/corrections';
-import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad } from './components';
+import { Form, Loading, PaymentFields, readPayment, Report, Tabs, useLoad } from './components';
 import { loadAdmin } from './data';
 import { errorText, formatMoney, methodLabel, parseMoney, statusLabel, today } from './format';
 import Manage from './Manage';
