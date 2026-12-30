@@ -174,3 +174,5 @@ header h1 { flex:1; margin:0; }
 .fund-overlay{touch-action:auto}
 .fund-sheet{touch-action:pan-y}
 .fund-heading{touch-action:none;cursor:grab;user-select:none}
+
+.fund-heading h2{touch-action:none;cursor:grab;user-select:none}
