@@ -186,7 +186,7 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
       {fundOpen && <div className="fund-overlay" onClick={()=>setFundOpen(false)}>
         <section className="fund-sheet" role="dialog" aria-modal="true" aria-label="كشف حساب العمارة" onClick={e=>e.stopPropagation()}>
           <div className="fund-grabber" role="button" tabIndex={0} aria-label="اسحب لأسفل لإغلاق كشف الحساب" onPointerDown={startFundDrag} onPointerUp={endFundDrag} onKeyDown={e=>{if(e.key==='Enter'||e.key===' ')setFundOpen(false);}} />
-          <div className="fund-heading" onPointerDown={startFundDrag} onPointerUp={endFundDrag}><h2>كشف حساب العمارة</h2><button onClick={()=>setFundOpen(false)} aria-label="إغلاق">×</button></div>
+          <div className="fund-heading"><h2 onPointerDown={startFundDrag} onPointerUp={endFundDrag}>كشف حساب العمارة</h2><button onClick={()=>setFundOpen(false)} aria-label="إغلاق">×</button></div>
           <div className="fund-balance"><span>الرصيد الحالي</span><strong>{money(d.net+openingBalance)} <small>EGP</small></strong></div>
           <div className="fund-summary"><span className="fund-in">+ {money(fundIncome)}</span><span className="fund-out">− {money(fundExpense)}</span><span>آخر 6 أشهر · {fundEntries.length} حركة</span></div>
           <div className="fund-filters">{([{k:'all',t:'الكل'},{k:'income',t:'دخل'},{k:'expense',t:'مصروف'},{k:'adjustment',t:'تعديلات'},{k:'cash',t:'نقد'},{k:'bank',t:'البنك'}] as const).map(x=><button key={x.k} aria-pressed={fundFilter===x.k} onClick={()=>setFundFilter(x.k)}>{x.t}</button>)}</div>
