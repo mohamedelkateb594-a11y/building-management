@@ -1,3 +1,4 @@
+import BuildingHome from './BuildingHome';
 import { type ReactNode, useEffect, useState } from 'react';
 import { db } from '../firebase';
 import { addExpense, decideTravel, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings, saveOpeningBalance } from '../finance/service';
@@ -11,7 +12,7 @@ import JoinRequests from './JoinRequests';
 import { annualTable, arrearsTable, byNumber, dashboard, expenseTable, monthlyTable, paymentsTable, revenueTable, statements, statementTable, type WithId } from './reports';
 import type { TravelRequest } from '../models';
 
-const tabs = { home: 'الرئيسية', apartments: 'الشقق', record: 'تسجيل', requests: 'الطلبات', reports: 'التقارير' };
+const tabs = { home: 'الرئيسية', apartments: 'الشقق', record: 'تسجيل', requests: 'الطلبات', reports: 'التقارير', settings: 'الإعدادات' };
 const reportKinds = { monthly: 'شهري', annual: 'سنوي', revenue: 'الإيرادات', expenses: 'المصروفات', arrears: 'المتأخرات' };
 
 function Decide({ children, months = [], run }: {
@@ -94,20 +95,25 @@ export default function Admin({ uid }: { uid: string }) {
   return (
     <>
       <Drawer open={menu} close={()=>setMenu(false)} items={[
-        {label:'اسم البرج',action:()=>{setNameSettings(true);setTab('home');}},
+        {label:'الرئيسية',action:()=>{setTab('home');setSelected('');setManaging(false);}},
+        {label:'إعدادات العمارة والاشتراك',action:()=>{setTab('settings');setNameSettings(true);}},
         {label:'إدارة الأدوار والشقق والملاك',action:()=>{setTab('apartments');setManaging(true);setSelected('');}},
         {label:'المصروفات والإيرادات',action:()=>{setTab('record');setNameSettings(false);}},
-        {label:'الرصيد الافتتاحي',action:()=>{setTab('home');setNameSettings(false);}},
+        {label:'الرصيد الافتتاحي',action:()=>{setTab('settings');setNameSettings(false);}},
         {label:'الطلبات والإعفاءات',action:()=>{setTab('requests');setNameSettings(false);}},
         {label:'التقارير',action:()=>{setTab('reports');setNameSettings(false);}}
       ]} />
-      <button className="settings-launch no-print" onClick={()=>setMenu(true)}>⚙ القائمة والإعدادات</button>
-      <Tabs tabs={tabs} value={tab} onChange={(t) => { setTab(t); setSelected(''); setManaging(false);setNameSettings(false); }} />
+      
+      
+      {tab !== 'home' && <button className="back-home no-print" onClick={()=>{setTab('home');setSelected('');setManaging(false);}}>‹ الرئيسية</button>}
       {failed && <p role="alert">تعذر تحديث البيانات، المعروض قد يكون قديمًا.</p>}
       {data.generationFailed && <p role="alert">تعذر إنشاء اشتراكات بعض الأشهر.</p>}
       {finance === 'blocked' && <p className="card" role="alert">قواعد صلاحيات النظام المالي غير مفعّلة بعد (docs/finance.md). الأرقام المعتمدة عليها لا تظهر.</p>}
 
-      {tab === 'home' && <>
+      {tab === 'home' && <BuildingHome ledger={ledger} floors={floors} ready={ready} uid={uid} reload={reload}/>}
+      {tab === 'settings' && <>
+        <button onClick={()=>setTab('home')}>رجوع للرئيسية</button>
+        <button onClick={()=>setNameSettings(!nameSettings)}>تعديل اسم البرج</button>
         {nameSettings && <TowerNameForm name={towerName} onSave={(n)=>{setTowerName(n);window.dispatchEvent(new CustomEvent('tower-name-changed',{detail:n}));}}/>}
         <div className="balance-hero"><span>رصيد صندوق العمارة</span><strong>{money(d.net+(ledger.settings?.openingBalance??0))}</strong></div>
         {ready && <details className="card"><summary>تعديل الرصيد الافتتاحي للعمارة</summary>
@@ -133,18 +139,7 @@ export default function Admin({ uid }: { uid: string }) {
           <label>شهر البداية<input name="start" type="month" required /></label>
           <label>الاشتراك الشهري (جنيه)<input name="fee" inputMode="decimal" required /></label>
         </Form>}
-        <Stats items={[
-          ['الأدوار', d.floors], ['الشقق', d.apartments],
-          ['شقق مدفوعة', count(d.paid)], ['شقق غير مدفوعة', count(d.unpaid)],
-          ['موقوف اشتراكها', d.suspended], ['إجمالي المستحقات', money(d.due)],
-          ['إجمالي الإيرادات', formatMoney(d.revenue)], ['المصروفات', formatMoney(d.expenses)],
-          ['الرصيد الافتتاحي', money(ledger.settings?.openingBalance ?? 0)], ['الرصيد الحالي', money(d.net + (ledger.settings?.openingBalance ?? 0))], ['طلبات دفع معلقة', pendingPay?.length ?? '—'],
-          ['إعفاءات الشقق الشاغرة المسجلة', travelRecords.filter((r) => r.status === 'approved').length],
-        ]} />
-        <Tower name={towerName} floors={floors} apartments={apartments} owner={owner} onSelect={(id)=>{setSelected(id);setTab('apartments');}} editable reload={reload}/>
-        {ready && <Report table={arrearsTable(ledger)} />}
       </>}
-
       {tab === 'apartments' && (managing ? <>
         <button onClick={() => setManaging(false)}>رجوع للشقق</button>
         <Manage data={data} reload={reload} />
