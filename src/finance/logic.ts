@@ -133,6 +133,7 @@ export function cleanPayment(p: PaymentInput): PaymentInput {
   return {
     amount: p.amount, paidAt: p.paidAt, method: p.method,
     ...(reference ? { reference } : {}), ...(p.proofPath ? { proofPath: p.proofPath } : {}),
+    ...(typeof p.notes === 'string' && p.notes.trim() ? { notes: p.notes.trim().slice(0, 500) } : {}),
   };
 }
 
