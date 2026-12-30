@@ -51,7 +51,7 @@ export interface Statement {
 
 export function buildStatement(input: {
   apartmentId: string; settings: FinanceSettings; current: string; through?: string;
-  subscriptions: Subscription[]; payments: Payment[]; requests: TravelRequest[];
+  subscriptions: Subscription[]; payments: Payment[]; requests: TravelRequest[]; rate?: { monthlyRate?: number; rateFrom?: string };
 }): Statement {
   const { apartmentId, settings, current } = input;
   const mine = <T extends { apartmentId: string }>(a: T[]) => a.filter((x) => x.apartmentId === apartmentId);
@@ -67,7 +67,7 @@ export function buildStatement(input: {
   // Money paid for a month that was later exempted is carried to the oldest unpaid month.
   let credit = 0;
   const lines = periods.map((period): StatementLine => {
-    const amount = subs.get(period) ?? settings.monthlyFee;
+    const amount = subs.get(period) ?? (input.rate?.monthlyRate !== undefined && input.rate.rateFrom && period >= input.rate.rateFrom ? input.rate.monthlyRate : settings.monthlyFee);
     const got = paid.get(subscriptionId(apartmentId, period)) ?? 0;
     const due = exempt.has(period) ? 0 : amount;
     const applied = Math.min(got, due);
@@ -132,7 +132,7 @@ export function cleanPayment(p: PaymentInput): PaymentInput {
   if (!reference && p.method !== 'cash') throw new Error('reference-required');
   return {
     amount: p.amount, paidAt: p.paidAt, method: p.method,
-    ...(reference ? { reference } : {}), ...(p.proofPath ? { proofPath: p.proofPath } : {}),
+    ...(reference ? { reference } : {}), ...(p.notes?.trim() ? { notes: p.notes.trim().slice(0, 500) } : {}), ...(p.proofPath ? { proofPath: p.proofPath } : {}),
   };
 }
 
