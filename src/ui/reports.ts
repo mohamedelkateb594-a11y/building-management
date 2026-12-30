@@ -10,8 +10,8 @@ export interface Ledger {
   settings: FinanceSettings | null;
   apartments: WithId<Apartment>[];
   subscriptions: Subscription[];
-  payments: Payment[];
-  expenses: Expense[];
+  payments: WithId<Payment>[];
+  expenses: WithId<Expense>[];
   requests: TravelRequest[];
   ownerNames: Record<string, string>;
 }
