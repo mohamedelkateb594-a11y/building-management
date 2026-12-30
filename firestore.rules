@@ -99,7 +99,7 @@ service cloud.firestore {
     match /paymentRequests/{id} {
       allow read: if isAdmin() || (isMine() && resource.data.ownerUid == request.auth.uid);
       allow create: if isOwnNew()
-        && request.resource.data.keys().hasOnly(['apartmentId', 'ownerUid', 'status', 'amount', 'paidAt', 'method', 'reference', 'proofPath'])
+        && request.resource.data.keys().hasOnly(['apartmentId', 'ownerUid', 'status', 'amount', 'paidAt', 'method', 'reference', 'proofPath', 'notes'])
         && request.resource.data.amount is int && request.resource.data.amount > 0
         && isDate(request.resource.data.paidAt)
         && request.resource.data.method in ['cash', 'vodafone_cash', 'instapay']
