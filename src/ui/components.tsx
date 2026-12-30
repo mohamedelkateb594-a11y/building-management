@@ -100,6 +100,7 @@ export function PaymentFields() {
     <label>طريقة الدفع<select name="method" value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
       {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{methodLabel[m]}</option>)}
     </select></label>
+    <label>ملاحظات (اختياري)<textarea name="notes" maxLength={500}/></label>
     <label>رقم العملية<input name="reference" dir="ltr" required={method !== 'cash'} /></label>
   </>);
 }
@@ -109,6 +110,6 @@ export function readPayment(f: FormData): PaymentInput | null {
   if (!amount) return null;
   return {
     amount, paidAt: String(f.get('date')), method: String(f.get('method')) as PaymentMethod,
-    reference: String(f.get('reference') ?? ''),
+    reference: String(f.get('reference') ?? ''), notes: String(f.get('notes') ?? ''),
   };
 }
