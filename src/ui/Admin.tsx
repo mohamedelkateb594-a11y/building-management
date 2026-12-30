@@ -177,7 +177,7 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
               <tr><td>—</td><td>رصيد أول المدة</td><td>—</td><td>—</td><td>{money(fundOpeningBalance)}</td></tr>
               {!visibleFundEntries.length && <tr><td colSpan={5}>لا توجد حركات في هذا التصنيف خلال آخر 6 أشهر.</td></tr>}
             </tbody></table></div>
-          <div className="fund-footer"><strong>الإجمالي</strong><span>{money(openingBalance+fundIncome-fundExpense)}</span><b className="fund-in">+ {money(fundIncome)}</b><b className="fund-out">− {money(fundExpense)}</b></div>
+          <div className="fund-footer"><strong>الإجمالي</strong><span>{money(d.net+openingBalance)}</span><b className="fund-in">+ {money(fundIncome)}</b><b className="fund-out">− {money(fundExpense)}</b></div>
         </section>
       </div>}
       {tab === 'settings' && <>
