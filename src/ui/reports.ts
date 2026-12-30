@@ -26,7 +26,7 @@ export function statements(l: Ledger, current = currentPeriod()): Map<string, St
   const settings = l.settings;
   if (!settings) return new Map();
   return new Map(l.apartments.map((a) => [a.id, buildStatement({
-    apartmentId: a.id, settings, current, subscriptions: l.subscriptions, payments: l.payments, requests: l.requests,
+    apartmentId: a.id, settings, current, rate: a, subscriptions: l.subscriptions, payments: l.payments, requests: l.requests,
   })]));
 }
 
