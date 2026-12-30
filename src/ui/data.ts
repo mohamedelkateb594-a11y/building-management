@@ -22,7 +22,7 @@ const optional = <T,>(p: Promise<T>) => p.catch((e: { code?: string; message?: s
 export async function loadOwner(profile: UserProfile, uid: string) {
   const apartmentId = profile.apartmentId!;
   const q = ownerQueries(profile, uid);
-  const [apartment, settings, statement, payments, travel, paymentRequests, expenses] = await Promise.all([
+  const [apartment, settings, statement, payments, travel, paymentRequests, expenses, floors, vacant] = await Promise.all([
     getDoc(doc(db, C.apartments, apartmentId)),
     optional(getSettings(db)),
     optional(getStatement(db, apartmentId, uid)),
@@ -30,8 +30,10 @@ export async function loadOwner(profile: UserProfile, uid: string) {
     list<TravelRequest>(q.travel),
     optional(list<PaymentRequest>(q.paymentRequests)),
     all<ExpenseRecord>(C.expenses),
+    all<Floor>(C.floors),
+    getDocs(query(collection(db,C.apartments),where('ownerUid','==',null))).then(s=>s.docs.map(d=>({...d.data() as Apartment,id:d.id}))),
   ]);
-  return { apartmentNumber: (apartment.data() as Apartment | undefined)?.number ?? '', settings, statement, payments, travel, paymentRequests, expenses };
+  return { floors, towerApartments: [...vacant, ...(apartment.exists() ? [{...apartment.data() as Apartment,id:apartment.id}] : [])], apartmentNumber: (apartment.data() as Apartment | undefined)?.number ?? '', settings, statement, payments, travel, paymentRequests, expenses };
 }
 
 export async function loadAdmin() {
