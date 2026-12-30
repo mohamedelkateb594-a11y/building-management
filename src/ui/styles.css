@@ -168,3 +168,9 @@ header h1 { flex:1; margin:0; }
  .fund-table th,.fund-table td{padding:8px 2px;font-size:.66rem}
  .fund-footer{font-size:.78rem}
 }
+
+
+/* Gesture target: keep vertical scrolling available only in sheet content */
+.fund-overlay{touch-action:auto}
+.fund-sheet{touch-action:pan-y}
+.fund-heading{touch-action:none;cursor:grab;user-select:none}
