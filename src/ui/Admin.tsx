@@ -53,7 +53,7 @@ function Decide({ children, months = [], run }: {
   );
 }
 
-export default function Admin({ uid }: { uid: string }) {
+export default function Admin({ uid, search, setSearch }: { uid: string; search: string; setSearch: (v:string)=>void }) {
   const [towerName,setTowerName] = useTowerName();
   const [menu,setMenu] = useState(false);
   useEffect(()=>{const open=()=>setMenu(true);window.addEventListener('open-building-menu',open);return()=>window.removeEventListener('open-building-menu',open);},[]);
@@ -63,7 +63,7 @@ export default function Admin({ uid }: { uid: string }) {
   const [month, setMonth] = useState(today().slice(0, 7));
   const [selected, setSelected] = useState('');
   const [managing, setManaging] = useState(false);
-  const [search,setSearch]=useState('');
+  useEffect(()=>{const home=()=>{setTab('home');setSelected('');};window.addEventListener('building-home',home);return()=>window.removeEventListener('building-home',home);},[]);
   const [filter,setFilter]=useState<'all'|'due'|'paid'>('all');
   const [debtList,setDebtList]=useState(false);
   const { data, failed, reload } = useLoad(loadAdmin);
@@ -111,7 +111,6 @@ export default function Admin({ uid }: { uid: string }) {
       {finance === 'blocked' && <p className="card" role="alert">قواعد صلاحيات النظام المالي غير مفعّلة بعد (docs/finance.md). الأرقام المعتمدة عليها لا تظهر.</p>}
 
       {tab === 'home' && <>
-        <label className="search-box">بحث عن اسم أو رقم شقة<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="ابحث هنا" /></label>
         
         <button className="balance-hero" onClick={()=>{setKind('monthly');setTab('reports');}}><span>رصيد صندوق العمارة</span><strong>{money(d.net+(ledger.settings?.openingBalance??0))}</strong><span>اضغط لكشف حساب العمارة ‹</span></button>
         <button className="debt-card" onClick={()=>setDebtList(!debtList)}><span>ديون على السكان</span><strong>{money(d.due)}</strong><small>{count(d.unpaid)} شقة مديونة ‹</small></button>
