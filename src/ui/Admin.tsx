@@ -6,6 +6,7 @@ import { Form, Loading, PaymentFields, readPayment, Report, useLoad } from './co
 import { loadAdmin } from './data';
 import { errorText, formatMoney, methodLabel, parseMoney, statusLabel, today } from './format';
 import Manage from './Manage';
+import { editOwner } from './building';
 import { Tower, Drawer, TowerNameForm, useTowerName } from './Tower';
 import JoinRequests from './JoinRequests';
 import { annualTable, arrearsTable, byNumber, dashboard, expenseTable, monthlyTable, paymentsTable, revenueTable, statements, statementTable, type WithId } from './reports';
@@ -161,7 +162,14 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
         <Manage data={data} reload={reload} />
       </> : current ? <>
         <button className="no-print" onClick={() => {setSelected('');setTab('home');}}>رجوع للشقق</button>
-        <button className="no-print" onClick={()=>{setManaging(true);}}>تعديل بيانات الشقة والمالك</button>
+        <details className="card no-print"><summary>تعديل اسم المالك</summary>
+          {current.ownerUid ? <Form title="بيانات المالك" submit="حفظ الاسم" onSubmit={async f=>{
+            const name=String(f.get('name')).trim();
+            if(!name)return 'أدخل اسم المالك.';
+            await editOwner(current.ownerUid!,name,current.id,current.id);await reload();
+          }}><label>اسم المالك<input name="name" defaultValue={owner(current.ownerUid)} required /></label></Form>
+          : <p>لا يوجد مالك مرتبط بالشقة. يمكن ربط مالك من إدارة الملاك.</p>}
+        </details>
         <section className="apartment-detail" dir="rtl">
           <h2>تفاصيل الشقة</h2>
           <p className="apartment-floor">{groups.find(g=>g.key===current.floorId)?.title ?? 'بدون دور'}</p>
