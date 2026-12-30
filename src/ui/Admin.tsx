@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { db } from '../firebase';
-import { addExpense, decideTravel, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings, saveOpeningBalance, saveApartmentRate } from '../finance/service';
+import { addExpense, decideTravel, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings, saveOpeningBalance, saveApartmentRate, setApartmentExempt } from '../finance/service';
 import { reverseExpense, reversePayment } from '../finance/corrections';
 import { Form, Loading, PaymentFields, readPayment, Report, useLoad } from './components';
 import { loadAdmin } from './data';
@@ -176,6 +176,14 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
           <div className="apartment-info"><span>رقم الشقة</span><strong>{current.number}</strong></div>
           <div className="apartment-info owner-info"><span>اسم المالك</span><strong>{owner(current.ownerUid)}</strong></div>
         </section>
+        {ready && <Form title="الإعفاء من الدفع" submit="حفظ حالة الإعفاء" onSubmit={async f=>{
+          await setApartmentExempt(db,current.id,uid,f.get('exempt')==='yes'); await reload();
+        }}>
+          <label>حالة الدفع<select name="exempt" defaultValue={(current as typeof current & {paymentExempt?:boolean}).paymentExempt?'yes':'no'}>
+            <option value="no">ملتزم بالدفع</option><option value="yes">معفي من الدفع</option>
+          </select></label>
+          <p>يسري التغيير من الشهر القادم، دون تعديل المستحقات المسجلة.</p>
+        </Form>}
         {ready && <Form title="الدفعة الشهرية للشقة" submit="حفظ الاشتراك" onSubmit={async f=>{
           const amount=parseMoney(String(f.get('rate')));
           if(!amount)return 'أدخل قيمة اشتراك صحيحة.';
