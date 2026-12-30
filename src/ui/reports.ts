@@ -102,7 +102,7 @@ export function statementTable(apartmentNumber: string, s: Statement, current = 
   return {
     title: `كشف حساب شقة ${apartmentNumber}`, columns: ['الشهر', 'المستحق', 'المدفوع', 'المتبقي', 'الحالة'],
     rows: lines.map((x) => [x.period, { money: x.exempt ? 0 : x.amount }, { money: x.paid }, { money: x.outstanding },
-      x.exempt ? 'موقوف للسفر' : x.period > current ? 'مقدم' : x.outstanding === 0 ? 'مدفوع' : x.period < current ? 'متأخر' : 'مستحق']),
+      x.exempt ? 'شقة شاغرة' : x.period > current ? 'مقدم' : x.outstanding === 0 ? 'مدفوع' : x.period < current ? 'متأخر' : 'مستحق']),
     totals: ['الإجمالي', { money: sum((x) => (x.exempt ? 0 : x.amount)) }, { money: sum((x) => x.paid) }, { money: sum((x) => x.outstanding) }, ''],
   };
 }

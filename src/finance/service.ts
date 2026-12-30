@@ -30,7 +30,7 @@ export function saveSettings(db: Firestore, adminUid: string, startPeriod: strin
   periodsBetween(startPeriod, startPeriod);
   if (!Number.isSafeInteger(monthlyFee) || monthlyFee <= 0) throw new Error('invalid-amount');
   return runTransaction(db, async (tx) => {
-    tx.set(doc(db, F.settings, 'config'), { startPeriod, monthlyFee });
+    tx.set(doc(db, F.settings, 'config'), { startPeriod, monthlyFee }, { merge: true });
     log(db, tx, 'settings-saved', adminUid, 'config', { startPeriod, monthlyFee });
   });
 }
@@ -269,5 +269,18 @@ export function decideTravel(db: Firestore, id: string, adminUid: string, status
     tx.update(ref, { status, ...(status === 'rejected' ? { rejectReason: reason.trim() } : {}) });
     tx.set(account, { version: version + 1 });
     log(db, tx, 'travel-' + status, adminUid, id, { apartmentId: request.apartmentId, reason: reason.trim() });
+  });
+}
+
+/** Building cash carried into the finance system, in signed integer piastres. */
+export function saveOpeningBalance(db: Firestore, adminUid: string, openingBalance: number) {
+  if (!Number.isSafeInteger(openingBalance)) throw new Error('invalid-amount');
+  return runTransaction(db, async (tx) => {
+    const ref = doc(db, F.settings, 'config');
+    const before = await tx.get(ref);
+    if (!before.exists()) throw new Error('finance-not-configured');
+    log(db, tx, 'opening-balance-changed', adminUid, 'config',
+      { before: before.data()?.openingBalance ?? 0, after: openingBalance });
+    tx.update(ref, { openingBalance });
   });
 }

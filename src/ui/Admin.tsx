@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { db } from '../firebase';
-import { addExpense, decideTravel, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings } from '../finance/service';
+import { addExpense, decideTravel, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings, saveOpeningBalance } from '../finance/service';
 import { reverseExpense, reversePayment } from '../finance/corrections';
 import { Form, Loading, PaymentFields, readPayment, Report, Stats, Tabs, useLoad } from './components';
 import { loadAdmin } from './data';
@@ -94,6 +94,19 @@ export default function Admin({ uid }: { uid: string }) {
       {finance === 'blocked' && <p className="card" role="alert">قواعد صلاحيات النظام المالي غير مفعّلة بعد (docs/finance.md). الأرقام المعتمدة عليها لا تظهر.</p>}
 
       {tab === 'home' && <>
+        {ready && <details className="card"><summary>تعديل الرصيد الافتتاحي للعمارة</summary>
+          <Form title="الرصيد الافتتاحي" submit="حفظ الرصيد" onSubmit={async (f) => {
+            const raw = String(f.get('balance')).trim();
+            const negative = raw.startsWith('-');
+            const magnitude = negative ? raw.slice(1) : raw;
+            const value = parseMoney(magnitude);
+            if (value === null && !/^0+(?:[.,٫]0{1,2})?$/.test(magnitude)) return 'أدخل رصيدًا صحيحًا.';
+            await saveOpeningBalance(db, uid, (negative ? -1 : 1) * (value || 0)); await reload();
+          }}>
+            <p>الرصيد النقدي للعمارة عند بداية النظام، ويمكن تعديله لاحقًا. يقبل الصفر أو الرصيد السالب.</p>
+            <label>الرصيد الافتتاحي (جنيه)<input name="balance" inputMode="decimal" defaultValue={String((ledger.settings?.openingBalance ?? 0) / 100)} required /></label>
+          </Form>
+        </details>}
         {finance === 'not-configured' && <Form title="إعداد الاشتراك (مرة واحدة)" submit="حفظ" onSubmit={async (f) => {
           const fee = parseMoney(String(f.get('fee')));
           if (!fee) return 'أدخل قيمة صحيحة.';
@@ -109,8 +122,8 @@ export default function Admin({ uid }: { uid: string }) {
           ['شقق مدفوعة', count(d.paid)], ['شقق غير مدفوعة', count(d.unpaid)],
           ['موقوف اشتراكها', d.suspended], ['إجمالي المستحقات', money(d.due)],
           ['إجمالي الإيرادات', formatMoney(d.revenue)], ['المصروفات', formatMoney(d.expenses)],
-          ['صافي الرصيد', formatMoney(d.net)], ['طلبات دفع معلقة', pendingPay?.length ?? '—'],
-          ['إعفاءات السفر المسجلة', travelRecords.filter((r) => r.status === 'approved').length],
+          ['الرصيد الافتتاحي', money(ledger.settings?.openingBalance ?? 0)], ['الرصيد الحالي', money(d.net + (ledger.settings?.openingBalance ?? 0))], ['طلبات دفع معلقة', pendingPay?.length ?? '—'],
+          ['إعفاءات الشقق الشاغرة المسجلة', travelRecords.filter((r) => r.status === 'approved').length],
         ]} />
         {ready && <Report table={arrearsTable(ledger)} />}
       </>}
@@ -229,8 +242,8 @@ export default function Admin({ uid }: { uid: string }) {
               </Decide>))}</ul>}
         </section>
         <section className="card">
-          <h2>طلبات إعفاء السفر المعلقة</h2>
-          {!travelRecords.some((r) => r.status === 'pending') && <p>لا توجد طلبات سفر معلقة.</p>}
+          <h2>طلبات إعفاء الشقة الشاغرة المعلقة</h2>
+          {!travelRecords.some((r) => r.status === 'pending') && <p>لا توجد طلبات شغور معلقة.</p>}
           <ul className="list">
             {travelRecords.filter((r) => r.status === 'pending').map((r) => (
               <Decide key={r.id} run={async (status, reason) => {
@@ -241,8 +254,8 @@ export default function Admin({ uid }: { uid: string }) {
               </Decide>
             ))}
           </ul>
-          <h2>تسجيل إعفاء سفر</h2>
-          <Form title="إعفاء شقة من الاشتراك بسبب السفر" submit="تسجيل الإعفاء" onSubmit={async (f) => {
+          <h2>تسجيل إعفاء شقة شاغرة</h2>
+          <Form title="إعفاء شقة من الاشتراك لأن الشقة شاغرة" submit="تسجيل الإعفاء" onSubmit={async (f) => {
             const apartmentId = String(f.get('apartment'));
             const apartment = apartments.find((x) => x.id === apartmentId);
             if (!apartment?.ownerUid) return 'اختر شقة مرتبطة بمالك.';
