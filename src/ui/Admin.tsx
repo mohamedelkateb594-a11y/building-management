@@ -162,8 +162,13 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
       </> : current ? <>
         <button className="no-print" onClick={() => {setSelected('');setTab('home');}}>رجوع للشقق</button>
         <button className="no-print" onClick={()=>{setManaging(true);}}>تعديل بيانات الشقة والمالك</button>
-        <section className="apartment-detail"><h2>شقة {current.number}</h2><p>{owner(current.ownerUid)}</p></section>
-        {ready && <Form title="الاشتراك الشهري للشقة" submit="حفظ الاشتراك" onSubmit={async f=>{
+        <section className="apartment-detail" dir="rtl">
+          <h2>تفاصيل الشقة</h2>
+          <p className="apartment-floor">{groups.find(g=>g.key===current.floorId)?.title ?? 'بدون دور'}</p>
+          <div className="apartment-info"><span>رقم الشقة</span><strong>{current.number}</strong></div>
+          <div className="apartment-info owner-info"><span>اسم المالك</span><strong>{owner(current.ownerUid)}</strong></div>
+        </section>
+        {ready && <Form title="الدفعة الشهرية للشقة" submit="حفظ الاشتراك" onSubmit={async f=>{
           const amount=parseMoney(String(f.get('rate')));
           if(!amount)return 'أدخل قيمة اشتراك صحيحة.';
           await saveApartmentRate(db,current.id,amount);await reload();
