@@ -104,3 +104,38 @@ header h1 { flex:1; margin:0; }
 .apartment-info strong { font-size:1.35rem; color:#006b63; }
 .apartment-info.owner-info { background:#dff2ee; }
 .apartment-info.owner-info strong { color:var(--text); }
+
+
+/* Building fund statement — mobile bottom sheet */
+.fund-overlay{position:fixed;inset:0;z-index:40;background:#071b1bb0;display:flex;align-items:flex-end;justify-content:center}
+.fund-sheet{width:min(100%,48rem);height:min(88dvh,900px);background:#fff;border-radius:28px 28px 0 0;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -8px 32px #001b1b30}
+.fund-grabber{width:64px;height:6px;border-radius:9px;background:#c8dedb;margin:14px auto 8px;flex:none}
+.fund-heading{display:flex;align-items:center;justify-content:center;position:relative;padding:8px 18px 18px;border-bottom:1px solid #d7e6e4;flex:none}
+.fund-heading h2{font-size:1.35rem;color:#fff;margin:0;background:transparent}
+.fund-heading{background:linear-gradient(110deg,#087d72,#00675e)}
+.fund-heading button{position:absolute;inset-inline-end:12px;top:2px;border:0;background:transparent;color:#fff;font-size:2rem;min-width:44px;padding:0}
+.fund-balance{background:linear-gradient(115deg,#087d72,#078b80);color:#fff;text-align:center;padding:22px 12px 26px;display:flex;flex-direction:column;gap:8px;flex:none}
+.fund-balance span{opacity:.86;font-size:1rem}
+.fund-balance strong{font-size:2.25rem;line-height:1.2}
+.fund-balance small{font-size:.9rem}
+.fund-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;background:#f2f4f6;font-size:.9rem;flex:none}
+.fund-summary>span:last-child{color:#59636c;font-size:.82rem}
+.fund-in{color:#218653!important;font-weight:700}
+.fund-out{color:#bb4b42!important;font-weight:700}
+.fund-filters{display:flex;gap:8px;overflow-x:auto;padding:14px 12px;flex:none;scrollbar-width:none}
+.fund-filters button{border:0;border-radius:22px;background:#f0f3f5;color:#64717a;white-space:nowrap;padding:7px 16px;min-height:42px}
+.fund-filters button[aria-pressed=true]{background:#08776d;color:#fff}
+.fund-table-wrap{flex:1;overflow:auto;min-height:0}
+.fund-table{width:100%;min-width:560px;border-collapse:collapse;direction:rtl;text-align:right;font-size:.9rem}
+.fund-table thead{display:table-header-group;position:sticky;top:0;background:#fff;z-index:1}
+.fund-table th{color:#58636c;font-weight:700;padding:12px 10px;border-bottom:2px solid #e1e5e8;white-space:nowrap}
+.fund-table tbody tr{display:table-row;border-top:1px solid #edf0f2;padding:0}
+.fund-table td{display:table-cell;padding:12px 10px;white-space:nowrap}
+.fund-table td::before{content:none}
+.fund-table td:nth-child(2){white-space:normal;min-width:145px;font-weight:600}
+.fund-table tbody tr:last-child td[colspan]{text-align:center;padding:28px}
+.fund-footer{display:flex;align-items:center;justify-content:space-around;gap:8px;background:#1c2934;color:#fff;padding:15px 10px calc(15px + env(safe-area-inset-bottom));flex:none}
+.fund-footer strong{font-size:1rem}
+.fund-footer span{font-size:1.1rem;font-weight:800;background:#08776d;padding:8px 12px;border-radius:4px}
+.fund-footer b{font-size:.9rem}
+@media(min-width:700px){.fund-sheet{height:min(82dvh,850px);border-radius:24px 24px 0 0}.fund-table{min-width:0}.fund-table td,.fund-table th{padding:14px 16px}}

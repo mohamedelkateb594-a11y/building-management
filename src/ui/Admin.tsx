@@ -67,6 +67,8 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
   useEffect(()=>{const home=()=>{setTab('home');setSelected('');};window.addEventListener('building-home',home);return()=>window.removeEventListener('building-home',home);},[]);
   const [filter,setFilter]=useState<'all'|'due'|'paid'>('all');
   const [debtList,setDebtList]=useState(false);
+  const [fundOpen,setFundOpen]=useState(false);
+  const [fundFilter,setFundFilter]=useState<'all'|'income'|'expense'|'adjustment'|'cash'|'bank'>('all');
   const { data, failed, reload } = useLoad(loadAdmin);
   if (!data) return <Loading failed={failed} retry={reload} />;
 
@@ -87,6 +89,27 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
   const d = dashboard(ledger, floors.length);
   const money = (v: number) => (ready ? formatMoney(v) : '—');
   const count = (v: number) => (ready ? v : '—');
+
+  const openingBalance = ledger.settings?.openingBalance ?? 0;
+  const fundCutoff = (() => { const d = new Date(); d.setMonth(d.getMonth() - 5, 1); return d.toISOString().slice(0, 7); })();
+  const allFundEntries = [
+    ...ledger.payments.map(p => ({ id:p.id, date:p.paidAt, label:(p as typeof p & {reversalOf?:string}).reversalOf ? 'تصحيح دفعة (قيد عكسي)' : 'دفعة اشتراك', income:p.amount, expense:0, method:(p as typeof p & {method?:string}).method ?? '', adjustment:!!(p as typeof p & {reversalOf?:string}).reversalOf })),
+    ...ledger.expenses.map(e => ({ id:e.id, date:e.spentAt, label:(e as typeof e & {reversalOf?:string}).reversalOf ? 'تصحيح مصروف (قيد عكسي)' : e.description, income:0, expense:e.amount, method:'', adjustment:!!(e as typeof e & {reversalOf?:string}).reversalOf })),
+  ].sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+  const fundEntries = allFundEntries.filter(e=>e.date.slice(0,7)>=fundCutoff);
+  const fundOpeningBalance = openingBalance + allFundEntries.filter(e=>e.date.slice(0,7)<fundCutoff).reduce((s,e)=>s+e.income-e.expense,0);
+  let runningFund = fundOpeningBalance;
+  const fundWithBalance = fundEntries.map(e=>{ runningFund += e.income-e.expense; return {...e,balance:runningFund}; }).reverse();
+  const visibleFundEntries = fundWithBalance.filter(e=>{
+    if(fundFilter==='income') return e.income>0;
+    if(fundFilter==='expense') return e.expense>0;
+    if(fundFilter==='adjustment') return e.adjustment;
+    if(fundFilter==='cash') return e.method==='cash';
+    if(fundFilter==='bank') return e.method!=='' && e.method!=='cash';
+    return true;
+  });
+  const fundIncome = fundEntries.reduce((s,e)=>s+e.income,0);
+  const fundExpense = fundEntries.reduce((s,e)=>s+e.expense,0);
   const table = () => ({
     monthly: () => monthlyTable(ledger, month),
     annual: () => annualTable(ledger, month.slice(0, 4)),
@@ -113,7 +136,7 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
 
       {tab === 'home' && <>
         
-        <button className="balance-hero" onClick={()=>{setKind('monthly');setTab('reports');}}><span>رصيد صندوق العمارة</span><strong>{money(d.net+(ledger.settings?.openingBalance??0))}</strong><span>اضغط لكشف حساب العمارة ‹</span></button>
+        <button className="balance-hero" onClick={()=>setFundOpen(true)}><span>رصيد صندوق العمارة</span><strong>{money(d.net+(ledger.settings?.openingBalance??0))}</strong><span>اضغط لكشف حساب العمارة ‹</span></button>
         <button className="debt-card" onClick={()=>setDebtList(!debtList)}><span>ديون على السكان</span><strong>{money(d.due)}</strong><small>{count(d.unpaid)} شقة مديونة ‹</small></button>
         {debtList && ready && (
           <section className="card">
@@ -140,6 +163,23 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
         <Tower name={towerName} floors={floors} apartments={apartments.filter(a=>(a.number.includes(search.trim()) || owner(a.ownerUid).includes(search.trim())) && (filter==='all' || (ready && (filter==='due' ? (statements(ledger).get(a.id)?.totalDue??0)>0 : (statements(ledger).get(a.id)?.totalDue??0)===0))))} owner={owner} onSelect={(id)=>{setSelected(id);setTab('apartments');}} editable reload={reload}/>
       </>}
 
+
+      {fundOpen && <div className="fund-overlay" onClick={()=>setFundOpen(false)}>
+        <section className="fund-sheet" role="dialog" aria-modal="true" aria-label="كشف حساب العمارة" onClick={e=>e.stopPropagation()}>
+          <div className="fund-grabber" />
+          <div className="fund-heading"><h2>كشف حساب العمارة</h2><button onClick={()=>setFundOpen(false)} aria-label="إغلاق">×</button></div>
+          <div className="fund-balance"><span>الرصيد الحالي</span><strong>{money(d.net+openingBalance)} <small>EGP</small></strong></div>
+          <div className="fund-summary"><span className="fund-in">+ {money(fundIncome)}</span><span className="fund-out">− {money(fundExpense)}</span><span>آخر 6 أشهر · {fundEntries.length} حركة</span></div>
+          <div className="fund-filters">{([{k:'all',t:'الكل'},{k:'income',t:'دخل'},{k:'expense',t:'مصروف'},{k:'adjustment',t:'تعديلات'},{k:'cash',t:'نقد'},{k:'bank',t:'البنك'}] as const).map(x=><button key={x.k} aria-pressed={fundFilter===x.k} onClick={()=>setFundFilter(x.k)}>{x.t}</button>)}</div>
+          <div className="fund-table-wrap"><table className="fund-table"><thead><tr><th>التاريخ</th><th>البيان</th><th>دخل</th><th>خرج</th><th>الرصيد</th></tr></thead>
+            <tbody>
+              {visibleFundEntries.map(e=><tr key={e.id}><td>{e.date.slice(5).replace('-', '/')}</td><td>{e.label}</td><td className="fund-in">{e.income?'+ '+money(e.income):'—'}</td><td className="fund-out">{e.expense?'− '+money(e.expense):'—'}</td><td>{money(e.balance)}</td></tr>)}
+              <tr><td>—</td><td>رصيد أول المدة</td><td>—</td><td>—</td><td>{money(fundOpeningBalance)}</td></tr>
+              {!visibleFundEntries.length && <tr><td colSpan={5}>لا توجد حركات في هذا التصنيف خلال آخر 6 أشهر.</td></tr>}
+            </tbody></table></div>
+          <div className="fund-footer"><strong>الإجمالي</strong><span>{money(d.net+openingBalance)}</span><b className="fund-in">+ {money(fundIncome)}</b><b className="fund-out">− {money(fundExpense)}</b></div>
+        </section>
+      </div>}
       {tab === 'settings' && <>
         {nameSettings && <TowerNameForm name={towerName} onSave={(n)=>{setTowerName(n);window.dispatchEvent(new CustomEvent('tower-name-changed',{detail:n}));}}/>}
         {ready && <details className="card"><summary>تعديل الرصيد الافتتاحي للعمارة</summary>
