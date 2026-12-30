@@ -53,7 +53,7 @@ function Decide({ children, months = [], run }: {
   );
 }
 
-export default function Admin({ uid }: { uid: string }) {
+export default function Admin({ uid, search }: { uid: string; search: string; setSearch: (v:string)=>void }) {
   const [towerName,setTowerName] = useTowerName();
   const [menu,setMenu] = useState(false);
   useEffect(()=>{const open=()=>setMenu(true);window.addEventListener('open-building-menu',open);return()=>window.removeEventListener('open-building-menu',open);},[]);
@@ -63,7 +63,7 @@ export default function Admin({ uid }: { uid: string }) {
   const [month, setMonth] = useState(today().slice(0, 7));
   const [selected, setSelected] = useState('');
   const [managing, setManaging] = useState(false);
-  const [search,setSearch]=useState('');
+  useEffect(()=>{const home=()=>{setTab('home');setSelected('');};window.addEventListener('building-home',home);return()=>window.removeEventListener('building-home',home);},[]);
   const [filter,setFilter]=useState<'all'|'due'|'paid'>('all');
   const [debtList,setDebtList]=useState(false);
   const { data, failed, reload } = useLoad(loadAdmin);
@@ -105,7 +105,6 @@ export default function Admin({ uid }: { uid: string }) {
         {label:'الطلبات والإعفاءات',action:()=>{setTab('requests');setNameSettings(false);}},
         {label:'التقارير',action:()=>{setTab('reports');setNameSettings(false);}}
       ]} />
-      <button className="settings-launch no-print" onClick={()=>setMenu(true)}>⚙ القائمة والإعدادات</button>
 
       {failed && <p role="alert">تعذر تحديث البيانات، المعروض قد يكون قديمًا.</p>}
       {data.generationFailed && <p role="alert">تعذر إنشاء اشتراكات بعض الأشهر.</p>}
@@ -135,7 +134,6 @@ export default function Admin({ uid }: { uid: string }) {
           <label>شهر البداية<input name="start" type="month" required /></label>
           <label>الاشتراك الشهري (جنيه)<input name="fee" inputMode="decimal" required /></label>
         </Form>}
-        <label className="search-box">بحث عن اسم أو رقم شقة<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="ابحث هنا" /></label>
         <div className="filter-row">{(['all','due','paid'] as const).map(k=><button key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{({all:'الكل',due:'ديون',paid:'مدفوعة'})[k]}</button>)}</div>
         <h2>الشقق · {apartments.length} شقة</h2>
         <Tower name={towerName} floors={floors} apartments={apartments.filter(a=>(a.number.includes(search.trim()) || owner(a.ownerUid).includes(search.trim())) && (filter==='all' || (ready && (filter==='due' ? (statements(ledger).get(a.id)?.totalDue??0)>0 : (statements(ledger).get(a.id)?.totalDue??0)===0))))} owner={owner} onSelect={(id)=>{setSelected(id);setTab('apartments');}} editable reload={reload}/>

@@ -16,9 +16,10 @@ export default function App() {
   const [profile, setProfile] = useState<UserProfile>();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [search,setSearch] = useState('');
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
-  const [debugInfo, setDebugInfo] = useState('');
+  const [, setDebugInfo] = useState('');
   const [register, setRegister] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
@@ -46,7 +47,7 @@ export default function App() {
           setProfile({ name: String(data.name ?? data.Name ?? ''), role: normalizedRole, apartmentId: typeof data.apartmentId === 'string' ? data.apartmentId : null });
         } else {
           setProfile(undefined);
-          setError('دور الحساب غير معروف. افتح «تشخيص الحساب» وأرسل بيانات المستند.');
+          setError('دور الحساب غير معروف. تواصل مع مسؤول العمارة.');
         }
       } else {
         setDebugInfo(`Firebase project: ${db.app.options.projectId} | Document path: users/${u.uid} | Document exists: false`);
@@ -54,7 +55,7 @@ export default function App() {
       }
     } catch (e) {
       setDebugInfo(`Firebase project: ${db.app.options.projectId} | UID: ${u.uid} | Read error: ${e instanceof Error ? e.message : String(e)}`);
-      setError('تعذر تحميل الحساب. افتح «تشخيص الحساب» لمعرفة تفاصيل القراءة.');
+      setError('تعذر تحميل الحساب. حاول مرة أخرى أو تواصل مع المسؤول.');
     } finally { if (auth.currentUser?.uid === u.uid) setLoaded(true); }
   }), []);
 
@@ -86,14 +87,15 @@ export default function App() {
   return (
     <>
       <header className="no-print">
-        <h1>🏢 {user ? towerName : 'إدارة العمارة'}</h1>
+        
         {user && profile && <button aria-label="القائمة والإعدادات" onClick={()=>window.dispatchEvent(new Event('open-building-menu'))}>☰</button>}
+        <h1>🏢 {user ? towerName : 'إدارة العمارة'}</h1>
         {user && <button onClick={() => signOut(auth)}>خروج</button>}
       </header>
+      {user && profile?.role === 'admin' && <div className="top-search no-print"><label className="search-box"><input aria-label="بحث عن اسم أو رقم شقة" value={search} onChange={e=>{setSearch(e.target.value);window.dispatchEvent(new Event('building-home'));}} placeholder="بحث عن اسم أو رقم شقة" /></label></div>}
       <main>
         {profile && <p className="no-print">{profile.name} · {profile.role === 'admin' ? 'مسؤول' : 'مالك'}</p>}
         {error && <p role="alert">{error}</p>}
-        {debugInfo && (profile || error) && <details className="no-print"><summary>تشخيص الحساب</summary><p dir="ltr">{debugInfo}</p></details>}
         {notice && <p role="status">{notice}</p>}
         {!user && (
           <form className="card" onSubmit={login}>
@@ -106,7 +108,7 @@ export default function App() {
           </form>
         )}
         {user && loaded && !profile && !error && <Join key={user.uid} uid={user.uid} email={user.email ?? ""} />}
-        {user && profile?.role === 'admin' && <Admin key={user.uid} uid={user.uid} />}
+        {user && profile?.role === 'admin' && <Admin key={user.uid} uid={user.uid} search={search} setSearch={setSearch} />}
         {user && profile?.role === 'owner' && (profile.apartmentId
           ? <Owner key={user.uid} profile={profile} uid={user.uid} />
           : <p role="alert">لا توجد شقة مرتبطة بحسابك.</p>)}

@@ -86,3 +86,11 @@ main { max-width:48rem; }
 .filter-row button { flex:1; border-radius:14px; }
 .filter-row button[aria-pressed=true] { background:#006e65; color:white; }
 .apartment-detail { background:linear-gradient(110deg,#0aa99a,#00675e); color:white; border-radius:20px; padding:1rem; }
+
+/* Header navigation */
+header { direction:rtl; }
+header button[aria-label="القائمة والإعدادات"] { order:-1; margin-inline-end:.25rem; font-size:1.5rem; border:0; }
+header h1 { flex:1; margin:0; }
+.top-search { padding:.5rem 1rem 0; }
+.top-search .search-box { display:block; border:1px solid #b8c8c6; }
+.top-search input { width:100%; border:0; background:transparent; }
