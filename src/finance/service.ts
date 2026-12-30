@@ -40,7 +40,7 @@ export async function generateSubscriptions(db: Firestore, apartmentIds: string[
   const settings = await getSettings(db);
   const periods = periodsBetween(settings.startPeriod, currentPeriod());
   for (const apartmentId of apartmentIds) {
-    const apartment = (await getDoc(doc(db, COLLECTIONS.apartments, apartmentId))).data();
+    const apartment = (await getDocFromServer(doc(db, COLLECTIONS.apartments, apartmentId))).data();
     const have = new Set((await byApartment<Subscription>(db, COLLECTIONS.subscriptions, apartmentId)).map((s) => s.period));
     const missing = periods.filter((p) => !have.has(p));
     // Two admin sessions may generate the same month concurrently. Re-read inside
@@ -71,7 +71,7 @@ export async function getStatement(db: Firestore, apartmentId: string, ownerUid?
     byApartment<PaymentRecord>(db, COLLECTIONS.payments, apartmentId),
     byApartment<TravelRequest>(db, COLLECTIONS.travelRequests, apartmentId, ownerUid),
   ]);
-  const apartment = (await getDoc(doc(db, COLLECTIONS.apartments, apartmentId))).data();
+  const apartment = (await getDocFromServer(doc(db, COLLECTIONS.apartments, apartmentId))).data();
   return buildStatement({ apartmentId, settings, current: currentPeriod(), through, subscriptions, payments, requests, rate: apartment });
 }
 
