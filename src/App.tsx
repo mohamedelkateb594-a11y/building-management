@@ -16,6 +16,7 @@ export default function App() {
   const [profile, setProfile] = useState<UserProfile>();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [search,setSearch] = useState('');
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [, setDebugInfo] = useState('');
@@ -91,6 +92,7 @@ export default function App() {
         <h1>🏢 {user ? towerName : 'إدارة العمارة'}</h1>
         {user && <button onClick={() => signOut(auth)}>خروج</button>}
       </header>
+      {user && profile?.role === 'admin' && <div className="top-search no-print"><label className="search-box"><input aria-label="بحث عن اسم أو رقم شقة" value={search} onChange={e=>{setSearch(e.target.value);window.dispatchEvent(new Event('building-home'));}} placeholder="بحث عن اسم أو رقم شقة" /></label></div>}
       <main>
         {profile && <p className="no-print">{profile.name} · {profile.role === 'admin' ? 'مسؤول' : 'مالك'}</p>}
         {error && <p role="alert">{error}</p>}
@@ -106,7 +108,7 @@ export default function App() {
           </form>
         )}
         {user && loaded && !profile && !error && <Join key={user.uid} uid={user.uid} email={user.email ?? ""} />}
-        {user && profile?.role === 'admin' && <Admin key={user.uid} uid={user.uid} />}
+        {user && profile?.role === 'admin' && <Admin key={user.uid} uid={user.uid} search={search} setSearch={setSearch} />}
         {user && profile?.role === 'owner' && (profile.apartmentId
           ? <Owner key={user.uid} profile={profile} uid={user.uid} />
           : <p role="alert">لا توجد شقة مرتبطة بحسابك.</p>)}
