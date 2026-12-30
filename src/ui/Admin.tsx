@@ -115,7 +115,16 @@ export default function Admin({ uid }: { uid: string }) {
         
         <button className="balance-hero" onClick={()=>{setKind('monthly');setTab('reports');}}><span>رصيد صندوق العمارة</span><strong>{money(d.net+(ledger.settings?.openingBalance??0))}</strong><span>اضغط لكشف حساب العمارة ‹</span></button>
         <button className="debt-card" onClick={()=>setDebtList(!debtList)}><span>ديون على السكان</span><strong>{money(d.due)}</strong><small>{count(d.unpaid)} شقة مديونة ‹</small></button>
-        {debtList && ready && <section className="card"><h2>الشقق المديونة</h2>{apartments.filter(a=>(statements(ledger).get(a.id)?.totalDue??0)>0).map(a=><button className="row" key={a.id} onClick={()=>{setSelected(a.id);setTab('apartments');}}>شقة {a.number} · {owner(a.ownerUid)} · {money(statements(ledger).get(a.id)?.totalDue??0)}</button>)}</section>}
+        {debtList && ready && (
+          <section className="card">
+            <h2>الشقق المديونة</h2>
+            {apartments.filter(a => (statements(ledger).get(a.id)?.totalDue ?? 0) > 0).map(a => (
+              <button className="row" key={a.id} onClick={() => { setSelected(a.id); setTab('apartments'); }}>
+                شقة {a.number} · {owner(a.ownerUid)} · {money(statements(ledger).get(a.id)?.totalDue ?? 0)}
+              </button>
+            ))}
+          </section>
+        )}
         {finance === 'not-configured' && <Form title="إعداد الاشتراك (مرة واحدة)" submit="حفظ" onSubmit={async (f) => {
           const fee = parseMoney(String(f.get('fee')));
           if (!fee) return 'أدخل قيمة صحيحة.';
