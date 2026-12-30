@@ -173,8 +173,8 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
           <div className="fund-filters">{([{k:'all',t:'الكل'},{k:'income',t:'دخل'},{k:'expense',t:'مصروف'},{k:'adjustment',t:'تعديلات'},{k:'cash',t:'نقد'},{k:'bank',t:'البنك'}] as const).map(x=><button key={x.k} aria-pressed={fundFilter===x.k} onClick={()=>setFundFilter(x.k)}>{x.t}</button>)}</div>
           <div className="fund-table-wrap"><table className="fund-table"><thead><tr><th>التاريخ</th><th>البيان</th><th>دخل</th><th>خرج</th><th>الرصيد</th></tr></thead>
             <tbody>
-              <tr><td>—</td><td>رصيد أول المدة</td><td>—</td><td>—</td><td>{money(fundOpeningBalance)}</td></tr>
               {visibleFundEntries.map(e=><tr key={e.id}><td>{e.date.slice(5).replace('-', '/')}</td><td>{e.label}</td><td className="fund-in">{e.income?'+ '+money(e.income):'—'}</td><td className="fund-out">{e.expense?'− '+money(e.expense):'—'}</td><td>{money(e.balance)}</td></tr>)}
+              <tr><td>—</td><td>رصيد أول المدة</td><td>—</td><td>—</td><td>{money(fundOpeningBalance)}</td></tr>
               {!visibleFundEntries.length && <tr><td colSpan={5}>لا توجد حركات في هذا التصنيف خلال آخر 6 أشهر.</td></tr>}
             </tbody></table></div>
           <div className="fund-footer"><strong>الإجمالي</strong><span>{money(openingBalance+fundIncome-fundExpense)}</span><b className="fund-in">+ {money(fundIncome)}</b><b className="fund-out">− {money(fundExpense)}</b></div>
