@@ -53,7 +53,7 @@ function Decide({ children, months = [], run }: {
   );
 }
 
-export default function Admin({ uid, search, setSearch }: { uid: string; search: string; setSearch: (v:string)=>void }) {
+export default function Admin({ uid, search }: { uid: string; search: string; setSearch: (v:string)=>void }) {
   const [towerName,setTowerName] = useTowerName();
   const [menu,setMenu] = useState(false);
   useEffect(()=>{const open=()=>setMenu(true);window.addEventListener('open-building-menu',open);return()=>window.removeEventListener('open-building-menu',open);},[]);
