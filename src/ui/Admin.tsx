@@ -11,7 +11,7 @@ import JoinRequests from './JoinRequests';
 import { annualTable, arrearsTable, byNumber, dashboard, expenseTable, monthlyTable, paymentsTable, revenueTable, statements, statementTable, type WithId } from './reports';
 import type { TravelRequest } from '../models';
 
-const tabs = { home: 'الرئيسية', apartments: 'الشقق', record: 'تسجيل', requests: 'الطلبات', reports: 'التقارير' };
+const tabs = { settings:'الإعدادات', home: 'الرئيسية', apartments: 'الشقق', record: 'تسجيل', requests: 'الطلبات', reports: 'التقارير' };
 const reportKinds = { monthly: 'شهري', annual: 'سنوي', revenue: 'الإيرادات', expenses: 'المصروفات', arrears: 'المتأخرات' };
 
 function Decide({ children, months = [], run }: {
@@ -63,6 +63,9 @@ export default function Admin({ uid }: { uid: string }) {
   const [month, setMonth] = useState(today().slice(0, 7));
   const [selected, setSelected] = useState('');
   const [managing, setManaging] = useState(false);
+  const [search,setSearch]=useState('');
+  const [filter,setFilter]=useState<'all'|'due'|'paid'>('all');
+  const [debtList,setDebtList]=useState(false);
   const { data, failed, reload } = useLoad(loadAdmin);
   if (!data) return <Loading failed={failed} retry={reload} />;
 
@@ -94,10 +97,10 @@ export default function Admin({ uid }: { uid: string }) {
   return (
     <>
       <Drawer open={menu} close={()=>setMenu(false)} items={[
-        {label:'اسم البرج',action:()=>{setNameSettings(true);setTab('home');}},
+        {label:'اسم البرج',action:()=>{setNameSettings(true);setTab('settings');}},
         {label:'إدارة الأدوار والشقق والملاك',action:()=>{setTab('apartments');setManaging(true);setSelected('');}},
         {label:'المصروفات والإيرادات',action:()=>{setTab('record');setNameSettings(false);}},
-        {label:'الرصيد الافتتاحي',action:()=>{setTab('home');setNameSettings(false);}},
+        {label:'الرصيد الافتتاحي',action:()=>{setTab('settings');setNameSettings(false);}},
         {label:'الطلبات والإعفاءات',action:()=>{setTab('requests');setNameSettings(false);}},
         {label:'التقارير',action:()=>{setTab('reports');setNameSettings(false);}}
       ]} />
@@ -108,8 +111,28 @@ export default function Admin({ uid }: { uid: string }) {
       {finance === 'blocked' && <p className="card" role="alert">قواعد صلاحيات النظام المالي غير مفعّلة بعد (docs/finance.md). الأرقام المعتمدة عليها لا تظهر.</p>}
 
       {tab === 'home' && <>
+        
+        <button className="balance-hero" onClick={()=>{setKind('monthly');setTab('reports');}}><span>رصيد صندوق العمارة</span><strong>{money(d.net+(ledger.settings?.openingBalance??0))}</strong><span>اضغط لكشف حساب العمارة ‹</span></button>
+        <button className="debt-card" onClick={()=>setDebtList(!debtList)}><span>ديون على السكان</span><strong>{money(d.due)}</strong><small>{count(d.unpaid)} شقة مديونة ‹</small></button>
+        {debtList && ready && <section className="card"><h2>الشقق المديونة</h2>{apartments.filter(a=>(statements(ledger).get(a.id)?.totalDue??0)>0).map(a=><button className="row" key={a.id} onClick={()=>{setSelected(a.id);setTab('apartments');}}>شقة {a.number} · {owner(a.ownerUid)} · {money(statements(ledger).get(a.id)?.totalDue??0)}</button>)}</section>
+        {finance === 'not-configured' && <Form title="إعداد الاشتراك (مرة واحدة)" submit="حفظ" onSubmit={async (f) => {
+          const fee = parseMoney(String(f.get('fee')));
+          if (!fee) return 'أدخل قيمة صحيحة.';
+          await saveSettings(db, uid, String(f.get('start')), fee);
+          await generateSubscriptions(db, apartments.map((a) => a.id));
+          await reload();
+        }}>
+          <label>شهر البداية<input name="start" type="month" required /></label>
+          <label>الاشتراك الشهري (جنيه)<input name="fee" inputMode="decimal" required /></label>
+        </Form>}
+        <label className="search-box">بحث عن اسم أو رقم شقة<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="ابحث هنا" /></label>
+        <div className="filter-row">{(['all','due','paid'] as const).map(k=><button key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{({all:'الكل',due:'ديون',paid:'مدفوعة'})[k]}</button>)}</div>
+        <h2>الشقق · {apartments.length} شقة</h2>
+        <Tower name={towerName} floors={floors} apartments={apartments.filter(a=>(a.number.includes(search.trim()) || owner(a.ownerUid).includes(search.trim())) && (filter==='all' || (ready && (filter==='due' ? (statements(ledger).get(a.id)?.totalDue??0)>0 : (statements(ledger).get(a.id)?.totalDue??0)===0))))} owner={owner} onSelect={(id)=>{setSelected(id);setTab('apartments');}} editable reload={reload}/>
+      </>}
+
+      {tab === 'settings' && <>
         {nameSettings && <TowerNameForm name={towerName} onSave={(n)=>{setTowerName(n);window.dispatchEvent(new CustomEvent('tower-name-changed',{detail:n}));}}/>}
-        <div className="balance-hero"><span>رصيد صندوق العمارة</span><strong>{money(d.net+(ledger.settings?.openingBalance??0))}</strong></div>
         {ready && <details className="card"><summary>تعديل الرصيد الافتتاحي للعمارة</summary>
           <Form title="الرصيد الافتتاحي" submit="حفظ الرصيد" onSubmit={async (f) => {
             const raw = String(f.get('balance')).trim();
@@ -123,34 +146,16 @@ export default function Admin({ uid }: { uid: string }) {
             <label>الرصيد الافتتاحي (جنيه)<input name="balance" inputMode="decimal" defaultValue={String((ledger.settings?.openingBalance ?? 0) / 100)} required /></label>
           </Form>
         </details>}
-        {finance === 'not-configured' && <Form title="إعداد الاشتراك (مرة واحدة)" submit="حفظ" onSubmit={async (f) => {
-          const fee = parseMoney(String(f.get('fee')));
-          if (!fee) return 'أدخل قيمة صحيحة.';
-          await saveSettings(db, uid, String(f.get('start')), fee);
-          await generateSubscriptions(db, apartments.map((a) => a.id));
-          await reload();
-        }}>
-          <label>شهر البداية<input name="start" type="month" required /></label>
-          <label>الاشتراك الشهري (جنيه)<input name="fee" inputMode="decimal" required /></label>
-        </Form>}
-        <Stats items={[
-          ['الأدوار', d.floors], ['الشقق', d.apartments],
-          ['شقق مدفوعة', count(d.paid)], ['شقق غير مدفوعة', count(d.unpaid)],
-          ['موقوف اشتراكها', d.suspended], ['إجمالي المستحقات', money(d.due)],
-          ['إجمالي الإيرادات', formatMoney(d.revenue)], ['المصروفات', formatMoney(d.expenses)],
-          ['الرصيد الافتتاحي', money(ledger.settings?.openingBalance ?? 0)], ['الرصيد الحالي', money(d.net + (ledger.settings?.openingBalance ?? 0))], ['طلبات دفع معلقة', pendingPay?.length ?? '—'],
-          ['إعفاءات الشقق الشاغرة المسجلة', travelRecords.filter((r) => r.status === 'approved').length],
-        ]} />
-        <Tower name={towerName} floors={floors} apartments={apartments} owner={owner} onSelect={(id)=>{setSelected(id);setTab('apartments');}} editable reload={reload}/>
-        {ready && <Report table={arrearsTable(ledger)} />}
-      </>}
 
+      </>}
       {tab === 'apartments' && (managing ? <>
         <button onClick={() => setManaging(false)}>رجوع للشقق</button>
         <Manage data={data} reload={reload} />
       </> : current ? <>
         <button className="no-print" onClick={() => setSelected('')}>رجوع للشقق</button>
-        <p>المالك: {owner(current.ownerUid)}</p>
+        <section className="apartment-detail"><h2>شقة {current.number}</h2><p>{owner(current.ownerUid)}</p></section>
+        <div className="debt-card"><span>الرصيد المتأخر</span><strong>{statement ? money(statement.totalDue) : '—'}</strong></div>
+        {ready && current.ownerUid && <Form title="تسديد دفعة للمالك" submit="تأكيد التسديد" onSubmit={async f=>{const input=readPayment(f);if(!input)return 'أدخل مبلغًا صحيحًا.';await recordPayment(db,current.id,uid,input);await reload();}}><PaymentFields /></Form>}
         {statement ? <Report table={statementTable(current.number, statement)} /> : <p className="card">كشف الحساب غير متاح قبل إعداد النظام المالي.</p>}
         <Report table={paymentsTable(current.number, ledger.payments.filter((p) => p.apartmentId === current.id), methodLabel)} />
       </> : <>
