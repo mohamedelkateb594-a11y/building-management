@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { db } from '../firebase';
-import { addExpense, decideTravel, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings, saveOpeningBalance } from '../finance/service';
+import { addExpense, decideTravel, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings, saveOpeningBalance, saveApartmentRate } from '../finance/service';
 import { reverseExpense, reversePayment } from '../finance/corrections';
 import { Form, Loading, PaymentFields, readPayment, Report, useLoad } from './components';
 import { loadAdmin } from './data';
@@ -156,6 +156,13 @@ export default function Admin({ uid }: { uid: string }) {
         <button className="no-print" onClick={() => {setSelected('');setTab('home');}}>رجوع للشقق</button>
         <button className="no-print" onClick={()=>{setManaging(true);}}>تعديل بيانات الشقة والمالك</button>
         <section className="apartment-detail"><h2>شقة {current.number}</h2><p>{owner(current.ownerUid)}</p></section>
+        {ready && <Form title="الاشتراك الشهري للشقة" submit="حفظ الاشتراك" onSubmit={async f=>{
+          const amount=parseMoney(String(f.get('rate')));
+          if(!amount)return 'أدخل قيمة اشتراك صحيحة.';
+          await saveApartmentRate(db,current.id,amount);await reload();
+        }}><p>الاشتراك الحالي: {money(current.monthlyRate ?? ledger.settings?.monthlyFee ?? 0)}. التغيير يسري من الشهر القادم، ولا يغير الحركات السابقة.</p>
+          <label>قيمة الاشتراك بالجنيه<input name="rate" inputMode="decimal" required defaultValue={((current.monthlyRate ?? ledger.settings?.monthlyFee ?? 0)/100).toString()}/></label>
+        </Form>}
         <div className="debt-card"><span>الرصيد المتأخر</span><strong>{statement ? money(statement.totalDue) : '—'}</strong></div>
         {ready && current.ownerUid && <Form title="تسديد دفعة للمالك" submit="تأكيد التسديد" onSubmit={async f=>{const input=readPayment(f);if(!input)return 'أدخل مبلغًا صحيحًا.';await recordPayment(db,current.id,uid,input);await reload();}}><PaymentFields /></Form>}
         {statement ? <Report table={statementTable(current.number, statement)} /> : <p className="card">كشف الحساب غير متاح قبل إعداد النظام المالي.</p>}
