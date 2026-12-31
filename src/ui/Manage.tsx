@@ -1,29 +1,41 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { collection, doc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { COLLECTIONS } from '../models';
 import type { AdminData } from './data';
 import { Form } from './components';
-import { addApartment, addFloor, editApartment, editOwner } from './building';
+import { addFloor, editOwner } from './building';
 import { byNumber } from './reports';
+import ApartmentSheet from './ApartmentSheet';
 
 export default function Manage({ data, reload }: { data: AdminData; reload: () => Promise<void> }) {
   const [drafts,setDrafts] = useState<{floorId:string;number:string}[]>([]);
   const [draftError,setDraftError] = useState('');
   const [saving,setSaving] = useState(false);
+  const [sheet,setSheet] = useState<{floorId:string;id?:string}|null>(null);
+  const close = useCallback(() => setSheet(null), []);
   const floors = [...data.floors].sort((a, b) => a.number - b.number);
   const apartments = [...data.ledger.apartments].sort(byNumber);
   const owners = data.users.filter((u) => u.role === 'owner');
-  const vacant = apartments.filter((a) => !a.ownerUid);
-  const taken = (number: string, except?: string) => apartments.some((a) => a.number === number && a.id !== except);
-  const floorSelect = (value?: string) => (
-    <label>الدور<select name="floor" defaultValue={value} required>
-      {floors.map((f) => <option key={f.id} value={f.id}>{f.number}</option>)}
-    </select></label>
-  );
+  const taken = (number: string) => apartments.some((a) => a.number === number);
 
   return (
     <>
+      <h2>إدارة الشقق</h2>
+      {!floors.length && <p>أضف دورًا أولًا.</p>}
+      {[...floors].reverse().map((f) => <section className="card" key={f.id}>
+        <h2>الدور {f.number}</h2>
+        <ul className="list">
+          {apartments.filter((a) => a.floorId === f.id).map((a) => <li key={a.id}>
+            <button className="row" onClick={() => setSheet({ floorId: f.id, id: a.id })}>
+              <b>شقة {a.number}</b><span>{(a.ownerUid && data.ledger.ownerNames[a.ownerUid]) || 'بدون مالك'} · تعديل ‹</span>
+            </button>
+          </li>)}
+        </ul>
+        <button className="wide" onClick={() => setSheet({ floorId: f.id })}>＋ إضافة شقة</button>
+      </section>)}
+      {sheet && <ApartmentSheet key={sheet.id ?? sheet.floorId} data={data} floorId={sheet.floorId} id={sheet.id} reload={reload} close={close} />}
+
       <details className="card"><summary>إضافة دور</summary>
         <Form title="دور جديد" submit="إضافة" onSubmit={async (f) => {
           const number = Number(f.get('number'));
@@ -54,34 +66,13 @@ export default function Manage({ data, reload }: { data: AdminData; reload: () =
           }catch{setDraftError('تعذر الحفظ، حاول مرة أخرى.');}finally{setSaving(false);}
         }}>حفظ الشقق الجديدة</button>
       </details>
-      <details className="card"><summary>إضافة شقة</summary>
-        {!floors.length ? <p>أضف دورًا أولًا.</p> :
-          <Form title="شقة جديدة" submit="إضافة" onSubmit={async (f) => {
-            const number = String(f.get('number')).trim();
-            if (!number || taken(number)) return 'رقم الشقة فارغ أو مستخدم.';
-            await addApartment(String(f.get('floor')), number); await reload();
-          }}>{floorSelect()}<label>رقم الشقة<input name="number" required maxLength={10} /></label></Form>}
-      </details>
 
-      <details className="card"><summary>تعديل الشقق</summary>
-        {apartments.map((a) => <details key={a.id}><summary>شقة {a.number}</summary>
-          <Form title={`تعديل شقة ${a.number}`} submit="حفظ" onSubmit={async (f) => {
-            const number = String(f.get('number')).trim();
-            if (!number || taken(number, a.id)) return 'رقم الشقة فارغ أو مستخدم.';
-            await editApartment(a.id, String(f.get('floor')), number); await reload();
-          }}>{floorSelect(a.floorId)}<label>رقم الشقة<input name="number" defaultValue={a.number} required maxLength={10} /></label></Form>
-        </details>)}
-      </details>
-
-      <details className="card"><summary>تعديل بيانات الملاك</summary>
+      <details className="card"><summary>نقل مالك إلى شقة أخرى</summary>
         {!owners.length && <p>لا يوجد ملاك.</p>}
         {owners.map((u) => <details key={u.id}><summary>{u.name}</summary>
           <Form title={u.name} submit="حفظ" onSubmit={async (f) => {
-            const name = String(f.get('name')).trim();
-            if (!name) return 'أدخل اسم المالك.';
-            await editOwner(u.id, name, u.apartmentId!, String(f.get('apartment'))); await reload();
+            await editOwner(u.id, u.name, u.apartmentId!, String(f.get('apartment'))); await reload();
           }}>
-            <label>الاسم<input name="name" defaultValue={u.name} required /></label>
             <label>الشقة<select name="apartment" defaultValue={u.apartmentId!}>
               {apartments.filter((a) => !a.ownerUid || a.ownerUid === u.id).map((a) => <option key={a.id} value={a.id}>{a.number}</option>)}
             </select></label>
