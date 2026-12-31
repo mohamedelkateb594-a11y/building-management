@@ -9,8 +9,8 @@ const ledger: Ledger = {
   settings: { startPeriod: '2026-11', monthlyFee: 10000 },
   apartments: [{ id: 'a1', floorId: 'f', number: '1', ownerUid: 'o1' }, { id: 'a2', floorId: 'f', number: '2', ownerUid: null }],
   subscriptions: [],
-  payments: [{ apartmentId: 'a1', subscriptionId: 'a1_2026-11', amount: 4000, paidAt: '2026-11-05' }],
-  expenses: [{ description: 'كهرباء', amount: 1500, spentAt: '2026-12-01' }],
+  payments: [{ id: 'p1', apartmentId: 'a1', subscriptionId: 'a1_2026-11', amount: 4000, paidAt: '2026-11-05' }],
+  expenses: [{ id: 'e1', description: 'كهرباء', amount: 1500, spentAt: '2026-12-01' }],
   requests: [{ apartmentId: 'a2', ownerUid: 'x', fromDate: '2026-12-01', toDate: '2026-12-31', status: 'approved' }],
   ownerNames: { o1: 'اختبار' },
 };
