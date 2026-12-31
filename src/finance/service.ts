@@ -1,7 +1,7 @@
 // Firestore side of the finance system. Nothing here deletes a financial record.
 // (The only delete frees the duplicate-number lock of a rejected request.)
 import {
-  collection, doc, getDocFromServer, getDocsFromServer, query, runTransaction, setDoc, updateDoc, where,
+  collection, doc, getDocFromServer, getDocsFromServer, query, runTransaction, setDoc, where,
   writeBatch, type Firestore, type Transaction,
 } from 'firebase/firestore';
 import { COLLECTIONS, type Subscription, type TravelRequest } from '../models';
