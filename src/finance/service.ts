@@ -321,3 +321,20 @@ export async function setApartmentExempt(db: Firestore, apartmentId: string, adm
     log(db, tx, 'apartment-exemption-changed', adminUid, apartmentId, { exempt });
   });
 }
+
+
+/** Save an apartment's signed opening balance in piastres and invalidate concurrent allocations. */
+export function saveApartmentOpeningBalance(db: Firestore, adminUid: string, apartmentId: string, openingBalance: number) {
+  if (!Number.isSafeInteger(openingBalance)) throw new Error('invalid-amount');
+  return runTransaction(db, async (tx) => {
+    const apartmentRef = doc(db, COLLECTIONS.apartments, apartmentId);
+    const accountRef = doc(db, F.accounts, apartmentId);
+    const apartment = await tx.get(apartmentRef);
+    if (!apartment.exists()) throw new Error('apartment-not-found');
+    const version = (await tx.get(accountRef)).data()?.version ?? 0;
+    log(db, tx, 'apartment-opening-balance-changed', adminUid, apartmentId,
+      { before: apartment.data()?.openingBalance ?? 0, after: openingBalance });
+    tx.update(apartmentRef, { openingBalance });
+    tx.set(accountRef, { version: version + 1 });
+  });
+}

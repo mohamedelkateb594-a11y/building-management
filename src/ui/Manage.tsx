@@ -28,7 +28,7 @@ export default function Manage({ data, reload }: { data: AdminData; reload: () =
         <ul className="list">
           {apartments.filter((a) => a.floorId === f.id).map((a) => <li key={a.id}>
             <button className="row" onClick={() => setSheet({ floorId: f.id, id: a.id })}>
-              <b>شقة {a.number}</b><span>{(a.ownerUid && data.ledger.ownerNames[a.ownerUid]) || 'بدون مالك'} · تعديل ‹</span>
+              <b>شقة {a.number}</b><span>{(a.ownerUid && data.ledger.ownerNames[a.ownerUid]) || a.ownerName || 'بدون اسم مسجل'} · تعديل ‹</span>
             </button>
           </li>)}
         </ul>

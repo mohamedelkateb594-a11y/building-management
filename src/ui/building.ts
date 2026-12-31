@@ -11,6 +11,10 @@ export const addApartment = (floorId: string, number: string) =>
 export const editApartment = (id: string, floorId: string, number: string) =>
   updateDoc(doc(db, C.apartments, id), { floorId, number });
 
+/** Stores a display name for vacant apartments without creating an owner login. */
+export const setApartmentOwnerName = (id: string, name: string) =>
+  updateDoc(doc(db, C.apartments, id), { ownerName: name.trim().slice(0, 120) });
+
 let second: Auth | undefined;
 /** A separate in-memory session, so creating an owner does not sign the admin out. */
 const ownerAuth = () => (second ??= initializeAuth(initializeApp(auth.app.options, 'owner-setup'), { persistence: inMemoryPersistence }));

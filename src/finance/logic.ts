@@ -51,7 +51,7 @@ export interface Statement {
 
 export function buildStatement(input: {
   apartmentId: string; settings: FinanceSettings; current: string; through?: string;
-  subscriptions: Subscription[]; payments: Payment[]; requests: TravelRequest[]; rate?: { monthlyRate?: number; rateFrom?: string };
+  subscriptions: Subscription[]; payments: Payment[]; requests: TravelRequest[]; rate?: { monthlyRate?: number; rateFrom?: string; openingBalance?: number };
 }): Statement {
   const { apartmentId, settings, current } = input;
   const mine = <T extends { apartmentId: string }>(a: T[]) => a.filter((x) => x.apartmentId === apartmentId);
@@ -65,9 +65,11 @@ export function buildStatement(input: {
   const periods = [...new Set([...periodsBetween(settings.startPeriod, last), ...subs.keys()])].sort();
 
   // Money paid for a month that was later exempted is carried to the oldest unpaid month.
-  let credit = 0;
-  const lines = periods.map((period): StatementLine => {
-    const amount = subs.get(period) ?? (input.rate?.monthlyRate !== undefined && input.rate.rateFrom && period >= input.rate.rateFrom ? input.rate.monthlyRate : settings.monthlyFee);
+  let credit = Math.max(0, input.rate?.openingBalance ?? 0);
+  const openingDebt = Math.max(0, -(input.rate?.openingBalance ?? 0));
+  const lines = periods.map((period, index): StatementLine => {
+    const baseAmount = subs.get(period) ?? (input.rate?.monthlyRate !== undefined && input.rate.rateFrom && period >= input.rate.rateFrom ? input.rate.monthlyRate : settings.monthlyFee);
+    const amount = baseAmount + (index === 0 ? openingDebt : 0);
     const got = paid.get(subscriptionId(apartmentId, period)) ?? 0;
     const due = exempt.has(period) ? 0 : amount;
     const applied = Math.min(got, due);
