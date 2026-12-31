@@ -1,8 +1,8 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-import { saveApartmentRate, setApartmentExempt } from '../finance/service';
-import { addApartment, editApartment, editOwner } from './building';
+import { saveApartmentOpeningBalance, saveApartmentRate, setApartmentExempt } from '../finance/service';
+import { addApartment, editApartment, editOwner, setApartmentOwnerName } from './building';
 import { errorText, parseMoney } from './format';
 import type { AdminData } from './data';
 
@@ -47,7 +47,8 @@ export default function ApartmentSheet({ data, floorId, id, reload, close }: {
   const [prefix, setPrefix] = useState(letter);
   const [number, setNumber] = useState(current?.number.slice(letter.length) ?? '');
   const [floor, setFloor] = useState(current?.floorId ?? floorId);
-  const [name, setName] = useState(owner?.name ?? '');
+  const [name, setName] = useState(owner?.name ?? current?.ownerName ?? '');
+  const [openingBalance, setOpeningBalance] = useState(String((current?.openingBalance ?? 0) / 100));
   const [exempt, setExempt] = useState(!!current?.paymentExempt);
   const [rate, setRate] = useState(defaultRate);
   const [mine, setMine] = useState(false);
@@ -70,7 +71,11 @@ export default function ApartmentSheet({ data, floorId, id, reload, close }: {
     const full = prefix + number.trim();
     const amount = parseMoney(rate);
     if (!number.trim() || ledger.apartments.some((a) => a.number === full && a.id !== savedId)) { setError('رقم الشقة فارغ أو مستخدم.'); return; }
-    if (owner && !name.trim()) { setError('أدخل اسم المالك.'); return; }
+    const rawOpening = openingBalance.trim();
+    const openingNegative = rawOpening.startsWith('-');
+    const openingMagnitude = openingNegative ? rawOpening.slice(1) : rawOpening;
+    const openingValue = parseMoney(openingMagnitude);
+    if (openingValue === null && !/^0+(?:[.,٫]0{1,2})?$/.test(openingMagnitude)) { setError('أدخل رصيدًا افتتاحيًا صحيحًا.'); return; }
     if (ready && !exempt && !amount) { setError('أدخل دفعة شهرية صحيحة.'); return; }
     setBusy(true); setError('');
     try {
@@ -78,6 +83,9 @@ export default function ApartmentSheet({ data, floorId, id, reload, close }: {
       if (!target) { target = (await addApartment(floor, full)).id; setSavedId(target); }
       else await editApartment(target, floor, full);
       if (owner && name.trim() !== owner.name) await editOwner(owner.id, name.trim(), target, target);
+      else if (!owner && name.trim() !== (current?.ownerName ?? '')) await setApartmentOwnerName(target, name.trim());
+      const signedOpening = (openingNegative ? -1 : 1) * (openingValue || 0);
+      if (ready && signedOpening !== (current?.openingBalance ?? 0)) await saveApartmentOpeningBalance(db, auth.currentUser!.uid, target, signedOpening);
       if (ready) {
         const exemptChanged = exempt !== !!current?.paymentExempt;
         if (exemptChanged) await setApartmentExempt(db, target, auth.currentUser!.uid, exempt);
@@ -110,8 +118,8 @@ export default function ApartmentSheet({ data, floorId, id, reload, close }: {
             </select></label>
           </div>
           <small>إذا كان رقم الوحدة يبدأ بحرف، اختره أولاً ثم أكمل الأرقام.</small>
-          <label>اسم المالك أو المستأجر {owner && '*'}<input value={name} onChange={(e) => setName(e.target.value)} disabled={!owner} required={!!owner} maxLength={120} /></label>
-          {!owner && <small>حفظ الاسم لشقة بدون حساب مالك غير مفعّل بعد.</small>}
+          <label>اسم المالك أو المستأجر<input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} /></label>
+          <small>يمكن حفظ الاسم حتى لو لم يتم إنشاء حساب دخول للمالك بعد.</small>
         </fieldset>
         <fieldset>
           <h3>الدفع</h3>
@@ -123,8 +131,8 @@ export default function ApartmentSheet({ data, floorId, id, reload, close }: {
             <small>{exempt ? 'الشقة معفاة من الفوترة الشهرية.' : 'تظهر الشقة في الفوترة الشهرية وتترتب عليها مستحقات.'} التغيير يسري من الشهر القادم.</small>
             {!exempt && <label className="as-money">الدفعة الشهرية *<input value={rate} onChange={(e) => setRate(e.target.value)} inputMode="decimal" required /><b>EGP</b></label>}
           </>}
-          <label>الرصيد الافتتاحي<input placeholder="ديون الشقة" disabled /></label>
-          <small>دفع مقدم (+) أو ديون قديمة (−). غير مفعّل بعد.</small>
+          <label>الرصيد الافتتاحي (جنيه)<input value={openingBalance} onChange={(e) => setOpeningBalance(e.target.value)} inputMode="decimal" disabled={!ready} /></label>
+          <small>{ready ? 'مبلغ موجب = رصيد دائن/دفع مقدم، ومبلغ سالب = مديونية سابقة. يُرحّل تلقائيًا إلى كشف حساب الشقة.' : 'يتاح بعد إعداد النظام المالي.'}</small>
         </fieldset>
         <label className="as-mine">شقتي<input type="checkbox" role="switch" checked={mine} onChange={(e) => setMine(e.target.checked)} /></label>
         {error && <p role="alert">{error}</p>}
