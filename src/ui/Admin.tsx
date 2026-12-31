@@ -179,7 +179,7 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
         </Form>}
         <div className="filter-row">{(['all','due','paid'] as const).map(k=><button key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{({all:'الكل',due:'ديون',paid:'مدفوعة'})[k]}</button>)}</div>
         <h2>الشقق · {apartments.length} شقة</h2>
-        <Tower name={towerName} floors={floors} apartments={apartments.filter(a=>(a.number.includes(search.trim()) || owner(a.ownerUid).includes(search.trim())) && (filter==='all' || (ready && (filter==='due' ? (statements(ledger).get(a.id)?.totalDue??0)>0 : (statements(ledger).get(a.id)?.totalDue??0)===0))))} owner={owner} onSelect={(id)=>{setSelected(id);setTab('apartments');}} editable reload={reload}/>
+        <Tower name={towerName} floors={floors} apartments={apartments.filter(a=>(a.number.includes(search.trim()) || ((a.ownerUid && data.ledger.ownerNames[a.ownerUid]) || a.ownerName || '').includes(search.trim())) && (filter==='all' || (ready && (filter==='due' ? (statements(ledger).get(a.id)?.totalDue??0)>0 : (statements(ledger).get(a.id)?.totalDue??0)===0))))} owner={owner} onSelect={(id)=>{setSelected(id);setTab('apartments');}} editable reload={reload}/>
       </>}
 
 
@@ -233,7 +233,7 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
           <h2>تفاصيل الشقة</h2>
           <p className="apartment-floor">{groups.find(g=>g.key===current.floorId)?.title ?? 'بدون دور'}</p>
           <div className="apartment-info"><span>رقم الشقة</span><strong>{current.number}</strong></div>
-          <div className="apartment-info owner-info"><span>اسم المالك</span><strong>{owner(current.ownerUid)}</strong></div>
+          <div className="apartment-info owner-info"><span>اسم المالك</span><strong>{(current.ownerUid && data.ledger.ownerNames[current.ownerUid]) || current.ownerName || 'بدون مالك'}</strong></div>
         </section>
         {ready && <Form title="الإعفاء من الدفع" submit="حفظ حالة الإعفاء" onSubmit={async f=>{
           await setApartmentExempt(db,current.id,uid,f.get('exempt')==='yes'); await reload();
