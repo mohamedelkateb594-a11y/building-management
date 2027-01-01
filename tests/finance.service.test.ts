@@ -40,6 +40,11 @@ beforeEach(async () => {
     await setDoc(doc(d, 'apartments/a1'), { number: '1', floorId: 'f1', ownerUid: 'o1' });
   });
   await finance.saveSettings(db('admin'), 'admin', start);
+  // Fixture: an existing installation with three months of history.
+  // New installations deliberately start in the current month.
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore() as any, 'financeSettings/config'), { startPeriod: start }, { merge: true });
+  });
 });
 
 const due = async () => (await finance.getStatement(db('o1'), 'a1', 'o1')).totalDue;
@@ -86,11 +91,25 @@ test('reversal keeps the originals and frees the operation number', async () => 
 
 // Travel exemptions are admin-controlled in A's rules.
 test('travel exemption: record, end early, extend', async () => {
-  await finance.recordExemption(db('admin'), 'admin', 'a1', 'o1', start, now);
+  // Seed a historical exemption; new exemptions cannot change past months.
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore() as any, 'travelRequests/legacy'), {
+      apartmentId: 'a1', ownerUid: 'o1', fromDate: `${start}-01`, toDate: `${now}-28`, status: 'approved',
+    });
+  });
   expect(await due()).toBe(0);
   const [{ id }] = (await getDocs(collection(db('admin'), 'travelRequests'))).docs;
   await finance.endExemption(db('admin'), id, 'admin', start);
   expect(await due()).toBe(20_000);
   await finance.changeExemption(db('admin'), id, 'admin', start, now);
   expect(await due()).toBe(0);
+});
+
+test('new installations start in the current month', async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore() as any, 'users/admin'), { name: 'A', role: 'admin', apartmentId: null });
+  });
+  await finance.saveSettings(db('admin'), 'admin', start);
+  expect((await finance.getSettings(db('admin'))).startPeriod).toBe(now);
 });
