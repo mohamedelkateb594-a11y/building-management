@@ -180,7 +180,9 @@ export async function recordPayment(db: Firestore, apartmentId: string, adminUid
 
 /** Admin records an approved exemption directly. */
 export function recordExemption(db: Firestore, adminUid: string, apartmentId: string, ownerUid: string, from: string, to: string) {
-  const request: TravelRequest = { apartmentId, ownerUid, ...exemptionDates(from, to), status: 'approved' };
+  const effectiveFrom = from < currentPeriod() ? currentPeriod() : from;
+  if (effectiveFrom > to) throw new Error('exemption-historical');
+  const request: TravelRequest = { apartmentId, ownerUid, ...exemptionDates(effectiveFrom, to), status: 'approved' };
   const ref = doc(collection(db, COLLECTIONS.travelRequests));
   return runTransaction(db, async (tx) => {
     const account = doc(db, F.accounts, apartmentId);
