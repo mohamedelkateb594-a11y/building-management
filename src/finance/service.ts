@@ -202,7 +202,28 @@ function updateExemption(
     const account = doc(db, F.accounts, before.apartmentId);
     const version: number = (await tx.get(account)).data()?.version ?? 0;
     const after = change(before);
-    tx.update(ref, after);
+    const month = currentPeriod();
+    const oldFrom = before.fromDate.slice(0, 7);
+    const oldTo = before.toDate.slice(0, 7);
+    // Preserve the approved historical portion. Changes only affect this month onward.
+    if (oldFrom < month) {
+      const historicalTo = oldTo < month ? oldTo : addMonths(month, -1);
+      if (oldTo < month) throw new Error('exemption-historical');
+      tx.update(ref, exemptionDates(oldFrom, historicalTo));
+      if (after.status !== 'rejected') {
+        const next = { ...before, ...after };
+        const from = next.fromDate.slice(0, 7) < month ? month : next.fromDate.slice(0, 7);
+        const to = next.toDate.slice(0, 7);
+        if (from <= to) tx.set(doc(collection(db, COLLECTIONS.travelRequests)), { ...next, ...exemptionDates(from, to) });
+      }
+    } else {
+      const next = { ...after };
+      if (next.fromDate && next.fromDate.slice(0, 7) < month) {
+        if (!next.toDate || next.toDate.slice(0, 7) < month) throw new Error('exemption-historical');
+        Object.assign(next, exemptionDates(month, next.toDate.slice(0, 7)));
+      }
+      tx.update(ref, next);
+    }
     tx.set(account, { version: version + 1 });
     log(db, tx, action, adminUid, id, { before, after });
   });
