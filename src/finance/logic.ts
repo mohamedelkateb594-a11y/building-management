@@ -55,7 +55,7 @@ export function buildStatement(input: {
 }): Statement {
   const { apartmentId, settings, current } = input;
   const mine = <T extends { apartmentId: string }>(a: T[]) => a.filter((x) => x.apartmentId === apartmentId);
-  const subs = new Map(mine(input.subscriptions).map((s) => [s.period, s.amount]));
+  const subs = new Map(mine(input.subscriptions).filter((s) => s.period >= settings.startPeriod).map((s) => [s.period, s.amount]));
   const paid = new Map<string, number>();
   for (const p of mine(input.payments)) paid.set(p.subscriptionId, (paid.get(p.subscriptionId) ?? 0) + p.amount);
   const exempt = exemptPeriods(mine(input.requests));
