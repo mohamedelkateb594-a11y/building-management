@@ -308,12 +308,19 @@ export async function setApartmentExempt(db: Firestore, apartmentId: string, adm
     if (!settings.exists()) throw new Error('finance-not-configured');
     const account = doc(db, F.accounts, apartmentId);
     const version = (await tx.get(account)).data()?.version ?? 0;
+    const month = currentPeriod();
+    const subRef = doc(db, COLLECTIONS.subscriptions, subscriptionId(apartmentId, month));
+    const sub = await tx.get(subRef);
     if (!!a.paymentExempt === exempt) return;
     const previousRate = a.monthlyRate ?? settings.data().monthlyFee;
     const restoreRate = a.exemptPreviousRate ?? settings.data().monthlyFee;
+    // Preserve historical months and payment records; adjust only this month's charge.
+    const currentRate = sub.data()?.amount ?? (a.monthlyRate !== undefined && a.rateFrom && month >= a.rateFrom ? a.monthlyRate : settings.data().monthlyFee);
+    const nextRate = exempt ? 0 : restoreRate;
+    tx.set(subRef, { apartmentId, period: month, amount: nextRate });
     tx.update(ref, {
       paymentExempt: exempt,
-      exemptPreviousRate: exempt ? previousRate : restoreRate,
+      exemptPreviousRate: exempt ? (currentRate || previousRate) : restoreRate,
       monthlyRate: exempt ? 0 : restoreRate,
       rateFrom: currentPeriod(),
     });
