@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { db } from '../firebase';
-import { addExpense, decideTravel, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings, saveOpeningBalance, saveApartmentRate, setApartmentExempt } from '../finance/service';
+import { addExpense, decideTravel, approvePayment, changeExemption, endExemption, generateSubscriptions, recordExemption, recordPayment, rejectPayment, saveSettings, saveOpeningBalance, saveApartmentRate, setApartmentExempt, resetJanuary2027Debt } from '../finance/service';
 import { reverseExpense, reversePayment } from '../finance/corrections';
 import { Form, Loading, PaymentFields, readPayment, Report, useLoad } from './components';
 import { loadAdmin } from './data';
@@ -200,6 +200,21 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
         </section>
       </div>}
       {tab === 'settings' && <>
+        {ready && ledger.settings?.startPeriod && <details className="card">
+          <summary>تصفير مديونية السكان السابقة</summary>
+          <Form title="بدء المديونية من يناير 2027" submit="تأكيد تصفير المديونية السابقة" onSubmit={async () => {
+            if (!window.confirm('تأكيد تصفير مديونية جميع الشقق حتى نهاية ديسمبر 2026؟ ستبقى إعفاءات يناير والاشتراكات الحالية.')) return 'تم إلغاء العملية.';
+            try { await resetJanuary2027Debt(db, uid); await reload(); }
+            catch (e) {
+              const msg = e instanceof Error ? e.message : '';
+              if (msg === 'reset-already-done') return 'تم التصفير من قبل.';
+              if (msg === 'reset-payments-exist') return 'توجد دفعات مسجلة؛ لم يتم التصفير.';
+              if (msg === 'reset-wrong-month') return 'هذا الإجراء متاح في يناير 2027 فقط.';
+              return 'تعذر التصفير. راجع الصلاحيات والاتصال.';
+            }
+          }}><p>يلغي المديونية السابقة فقط، ويحافظ على إعفاءات يناير والاشتراكات الحالية وسجل العمليات ورصيد صندوق العمارة. ينفذ مرة واحدة.</p></Form>
+        </details>}
+
         {nameSettings && <TowerNameForm name={towerName} onSave={(n)=>{setTowerName(n);window.dispatchEvent(new CustomEvent('tower-name-changed',{detail:n}));}}/>}
         {ready && <details className="card"><summary>تعديل الرصيد الافتتاحي للعمارة</summary>
           <Form title="الرصيد الافتتاحي" submit="حفظ الرصيد" onSubmit={async (f) => {
@@ -241,7 +256,7 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
           <label>حالة الدفع<select name="exempt" defaultValue={(current as typeof current & {paymentExempt?:boolean}).paymentExempt?'yes':'no'}>
             <option value="no">ملتزم بالدفع</option><option value="yes">معفي من الدفع</option>
           </select></label>
-          <p>يسري التغيير من الشهر القادم، دون تعديل المستحقات المسجلة.</p>
+          <p>يسري تغيير الإعفاء من الشهر الحالي، دون تعديل الأشهر السابقة.</p>
         </Form>}
         {ready && <Form title="الدفعة الشهرية للشقة" submit="حفظ الاشتراك" onSubmit={async f=>{
           const amount=parseMoney(String(f.get('rate')));
