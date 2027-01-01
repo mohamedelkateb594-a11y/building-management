@@ -373,3 +373,36 @@ export function saveApartmentOpeningBalance(db: Firestore, adminUid: string, apa
     tx.set(accountRef, { version: version + 1 });
   });
 }
+
+/** One-time January 2027 reset. Keep historical records and all exemptions.
+ * Refuse if any payments exist; never silently discard a resident's credit.
+ */
+export async function resetJanuary2027Debt(db: Firestore, adminUid: string) {
+  const period = '2027-01';
+  if (currentPeriod() !== period) throw new Error('reset-wrong-month');
+  const [payments, apartments] = await Promise.all([
+    getDocsFromServer(collection(db, COLLECTIONS.payments)),
+    getDocsFromServer(collection(db, COLLECTIONS.apartments)),
+  ]);
+  if (!payments.empty) throw new Error('reset-payments-exist');
+  if (apartments.size > 450) throw new Error('reset-too-many-apartments');
+  return runTransaction(db, async tx => {
+    const configRef = doc(db, F.settings, 'config');
+    const config = await tx.get(configRef);
+    if (!config.exists()) throw new Error('finance-not-configured');
+    if (config.data().debtResetPeriod === period) throw new Error('reset-already-done');
+    if (config.data().startPeriod > period) throw new Error('reset-wrong-month');
+    const refs = apartments.docs.map(a => a.ref);
+    const snaps = await Promise.all(refs.map(ref => tx.get(ref)));
+    const accounts = refs.map(ref => doc(db, F.accounts, ref.id));
+    const versions = await Promise.all(accounts.map(ref => tx.get(ref)));
+    // Only resident opening debt is cleared; building cash and current charges are untouched.
+    snaps.forEach((snap, i) => {
+      if (!snap.exists()) throw new Error('apartment-not-found');
+      tx.update(refs[i], { openingBalance: 0 });
+      tx.set(accounts[i], { version: (versions[i].data()?.version ?? 0) + 1 });
+    });
+    tx.update(configRef, { startPeriod: period, debtResetPeriod: period });
+    log(db, tx, 'resident-debt-reset', adminUid, period, { previousStart: config.data().startPeriod, apartments: refs.length });
+  });
+}
