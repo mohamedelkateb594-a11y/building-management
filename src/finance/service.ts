@@ -30,8 +30,13 @@ export function saveSettings(db: Firestore, adminUid: string, startPeriod: strin
   periodsBetween(startPeriod, startPeriod);
   if (!Number.isSafeInteger(monthlyFee) || monthlyFee <= 0) throw new Error('invalid-amount');
   return runTransaction(db, async (tx) => {
-    tx.set(doc(db, F.settings, 'config'), { startPeriod, monthlyFee }, { merge: true });
-    log(db, tx, 'settings-saved', adminUid, 'config', { startPeriod, monthlyFee });
+    const ref = doc(db, F.settings, 'config');
+    const existing = await tx.get(ref);
+    // New subscriptions start this month, never in the previous month.
+    // Existing settings and historical charges are not silently migrated.
+    const effectiveStart = !existing.exists() && startPeriod < currentPeriod() ? currentPeriod() : startPeriod;
+    tx.set(ref, { startPeriod: effectiveStart, monthlyFee }, { merge: true });
+    log(db, tx, 'settings-saved', adminUid, 'config', { startPeriod: effectiveStart, monthlyFee });
   });
 }
 
