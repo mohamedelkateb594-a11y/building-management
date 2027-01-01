@@ -296,7 +296,7 @@ export async function saveApartmentRate(db: Firestore, apartmentId: string, amou
   }, { merge: true });
 }
 
-/** Permanent exemption applies from next month; preserve the previous rate for resumption. */
+/** Permanent exemption changes apply from the current month. */
 export async function setApartmentExempt(db: Firestore, apartmentId: string, adminUid: string, exempt: boolean) {
   await generateSubscriptions(db, [apartmentId]);
   const ref = doc(db, COLLECTIONS.apartments, apartmentId);
@@ -315,7 +315,7 @@ export async function setApartmentExempt(db: Firestore, apartmentId: string, adm
       paymentExempt: exempt,
       exemptPreviousRate: exempt ? previousRate : restoreRate,
       monthlyRate: exempt ? 0 : restoreRate,
-      rateFrom: addMonths(currentPeriod(), 1),
+      rateFrom: currentPeriod(),
     });
     tx.set(account, { version: version + 1 });
     log(db, tx, 'apartment-exemption-changed', adminUid, apartmentId, { exempt });
