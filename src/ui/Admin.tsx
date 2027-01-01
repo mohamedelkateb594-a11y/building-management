@@ -200,9 +200,10 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
         </section>
       </div>}
       {tab === 'settings' && <>
-        {ready && ledger.settings?.startPeriod && <details className="card">
+        {<details className="card" open>
           <summary>تصفير مديونية السكان السابقة</summary>
           <Form title="بدء المديونية من يناير 2027" submit="تأكيد تصفير المديونية السابقة" onSubmit={async () => {
+            if (!ready || !ledger.settings?.startPeriod) return 'النظام المالي غير مهيأ بعد. راجع إعدادات النظام المالي.';
             if (!window.confirm('تأكيد تصفير مديونية جميع الشقق حتى نهاية ديسمبر 2026؟ ستبقى إعفاءات يناير والاشتراكات الحالية.')) return 'تم إلغاء العملية.';
             try { await resetJanuary2027Debt(db, uid); await reload(); }
             catch (e) {
@@ -212,7 +213,7 @@ export default function Admin({ uid, search }: { uid: string; search: string; se
               if (msg === 'reset-wrong-month') return 'هذا الإجراء متاح في يناير 2027 فقط.';
               return 'تعذر التصفير. راجع الصلاحيات والاتصال.';
             }
-          }}><p>يلغي المديونية السابقة فقط، ويحافظ على إعفاءات يناير والاشتراكات الحالية وسجل العمليات ورصيد صندوق العمارة. ينفذ مرة واحدة.</p></Form>
+          }}><p>يلغي المديونية السابقة فقط، ويحافظ على إعفاءات يناير والاشتراكات الحالية وسجل العمليات ورصيد صندوق العمارة. ينفذ مرة واحدة.</p>{!ready && <p>النظام المالي غير مهيأ بعد.</p>}</Form>
         </details>}
 
         {nameSettings && <TowerNameForm name={towerName} onSave={(n)=>{setTowerName(n);window.dispatchEvent(new CustomEvent('tower-name-changed',{detail:n}));}}/>}
